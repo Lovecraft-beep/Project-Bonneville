@@ -187,6 +187,6 @@ class WebAdapterTests(unittest.TestCase):
             restored.campaign.engineering_projects[0].technology_id,
             available["technology_id"],
         )
-        
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,9 @@ from unittest.mock import patch
 
 import management
 from application import CampaignApplication
+from engines import PIONEER_SINGLE_CYLINDER
 from management import CampaignState, load_campaign, save_campaign
+from vehicle_designer import build_vehicle_from_garage_entry
 
 
 class CampaignApplicationTests(unittest.TestCase):
@@ -125,6 +127,130 @@ class CampaignApplicationTests(unittest.TestCase):
             self.assertEqual(summary["headlines"], ["Test headline"])
             self.assertEqual(summary["reactions"], ["Test reaction"])
             json.dumps(summary)
+
+    def test_fresh_garage_summary_is_empty_and_json_serialisable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+
+            summary = app.garage_summary()
+
+            self.assertEqual(
+                summary,
+                {
+                    "cash": app.campaign.team.cash,
+                    "record_attempt_active": False,
+                    "can_design_vehicle": True,
+                    "under_construction": [],
+                    "vehicles": [],
+                },
+            )
+            json.dumps(summary)
+
+    def test_garage_summary_includes_active_vehicle_and_construction(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            entry = management.GarageVehicle(
+                "Test Car",
+                "improvised_chassis",
+                PIONEER_SINGLE_CYLINDER.name,
+                "2-Speed Transmission",
+                "Wooden block brakes",
+                engine_tune_stage=1,
+                tyre_grip_factor=0.8,
+                wear=20,
+                damage=10,
+            )
+            app.campaign.garage.vehicles.append(entry)
+            pending = deepcopy(entry)
+            pending.vehicle_name = "Next Car"
+            app.campaign.vehicle_construction.append(
+                management.VehicleConstruction(pending, 4, 4, 2)
+            )
+            vehicle = build_vehicle_from_garage_entry(entry)
+            before = deepcopy(app.campaign)
+
+            summary = app.garage_summary()
+
+            self.assertEqual(
+                summary["vehicles"],
+                [
+                    {
+                        "vehicle_name": "Test Car",
+                        "condition": "Damaged",
+                        "wear": 20,
+                        "damage": 10,
+                        "engine_name": vehicle.engine.name,
+                        "engine_power_hp": vehicle.engine.power_hp,
+                        "gearbox_name": "2-Speed Transmission",
+                        "brakes_name": "Wooden block brakes",
+                        "mass_kg": vehicle.mass,
+                        "tyre_grip_factor": vehicle.tyre_grip_factor,
+                        "workshop_action": "",
+                        "workshop_turns_total": 0,
+                        "workshop_turns_remaining": 0,
+                        "unavailable_reason": None,
+                    }
+                ],
+            )
+            self.assertNotEqual(vehicle.engine.power_hp, PIONEER_SINGLE_CYLINDER.power_hp)
+            self.assertLess(vehicle.tyre_grip_factor, 0.8)
+            self.assertEqual(
+                summary["under_construction"],
+                [
+                    {
+                        "vehicle_name": "Next Car",
+                        "complexity": 4,
+                        "turns_total": 4,
+                        "turns_completed": 2,
+                        "turns_remaining": 2,
+                    }
+                ],
+            )
+            json.dumps(summary)
+            self.assertEqual(app.campaign, before)
+
+    def test_garage_summary_uses_existing_unavailability_and_attempt_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            for name, damage, action, remaining in (
+                ("Heavy", 60, "", 0),
+                ("Destroyed", 100, "", 0),
+                ("In workshop", 60, "Major repair", 2),
+            ):
+                entry = management.GarageVehicle(
+                    name,
+                    "improvised_chassis",
+                    PIONEER_SINGLE_CYLINDER.name,
+                    "2-Speed Transmission",
+                    "Wooden block brakes",
+                    damage=damage,
+                    workshop_action=action,
+                    workshop_turns_total=remaining,
+                    workshop_turns_remaining=remaining,
+                )
+                app.campaign.garage.vehicles.append(entry)
+            app.campaign.record_attempt = management.CampaignRecordAttempt(
+                "team_record", "Heavy", "Public Roads", 1924, 2
+            )
+            before = deepcopy(app.campaign)
+
+            summary = app.garage_summary()
+
+            self.assertTrue(summary["record_attempt_active"])
+            self.assertFalse(summary["can_design_vehicle"])
+            self.assertEqual(
+                [item["unavailable_reason"] for item in summary["vehicles"]],
+                [
+                    management.vehicle_unavailable_reason(entry)
+                    for entry in app.campaign.garage.vehicles
+                ],
+            )
+            self.assertTrue(all(item["unavailable_reason"] for item in summary["vehicles"]))
+            self.assertEqual(summary["vehicles"][2]["workshop_action"], "Major repair")
+            self.assertEqual(summary["vehicles"][2]["workshop_turns_total"], 2)
+            self.assertEqual(summary["vehicles"][2]["workshop_turns_remaining"], 2)
+            json.dumps(summary)
+            self.assertEqual(app.campaign, before)
 
     def test_research_summary_is_json_serialisable_and_has_all_branches(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -256,9 +382,11 @@ from application import CampaignApplication
 with tempfile.TemporaryDirectory() as directory:
     app = CampaignApplication(Path(directory) / "campaign.json")
     app.summary()
+    app.garage_summary()
 
 assert "tkinter" not in sys.modules
 assert "ui.app" not in sys.modules
+assert "flask" not in sys.modules
 """
         result = subprocess.run(
             [sys.executable, "-c", script],

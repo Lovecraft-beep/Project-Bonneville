@@ -13,6 +13,7 @@ from research import (
     TYRE_TECHNOLOGY_TREE,
     TECHNOLOGY_NAME_BY_ID,
 )
+from vehicle_designer import build_vehicle_from_garage_entry
 
 
 class CampaignApplication:
@@ -72,6 +73,48 @@ class CampaignApplication:
             },
             "headlines": list(self.campaign.world.headlines),
             "reactions": list(self.campaign.world.reactions),
+        }
+
+    def garage_summary(self):
+        """Return a read-only, JSON-serialisable snapshot of the garage."""
+        vehicles = []
+        for entry in self.campaign.garage.vehicles:
+            vehicle = build_vehicle_from_garage_entry(entry)
+            vehicles.append(
+                {
+                    "vehicle_name": vehicle.name,
+                    "condition": entry.condition,
+                    "wear": entry.wear,
+                    "damage": entry.damage,
+                    "engine_name": vehicle.engine.name,
+                    "engine_power_hp": vehicle.engine.power_hp,
+                    "gearbox_name": vehicle.gearbox.name,
+                    "brakes_name": vehicle.brakes.name,
+                    "mass_kg": vehicle.mass,
+                    "tyre_grip_factor": vehicle.tyre_grip_factor,
+                    "workshop_action": entry.workshop_action,
+                    "workshop_turns_total": entry.workshop_turns_total,
+                    "workshop_turns_remaining": entry.workshop_turns_remaining,
+                    "unavailable_reason": management.vehicle_unavailable_reason(entry),
+                }
+            )
+
+        record_attempt_active = self.campaign.record_attempt is not None
+        return {
+            "cash": self.campaign.team.cash,
+            "record_attempt_active": record_attempt_active,
+            "can_design_vehicle": not record_attempt_active,
+            "under_construction": [
+                {
+                    "vehicle_name": project.vehicle.vehicle_name,
+                    "complexity": project.complexity,
+                    "turns_total": project.turns_total,
+                    "turns_completed": project.turns_total - project.turns_remaining,
+                    "turns_remaining": project.turns_remaining,
+                }
+                for project in self.campaign.vehicle_construction
+            ],
+            "vehicles": vehicles,
         }
 
     def select_development_program(self, program_id):
