@@ -196,6 +196,14 @@ class WebAdapterTests(unittest.TestCase):
         self.assertIn(b"Vehicle Department", response.data)
         self.assertIn(b"Active Vehicles", response.data)
         self.assertIn(b"No vehicles in service", response.data)
+
+    def test_vehicle_designer_renders_chassis_choices(self):
+        response = self.client.get("/garage/design")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Vehicle Designer", response.data)
+        self.assertIn(b"Step 1 / Chassis", response.data)
+        self.assertIn(b"Available Chassis", response.data)
         
 if __name__ == "__main__":
     unittest.main()

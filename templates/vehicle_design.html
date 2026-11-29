@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Vehicle Designer | Project Bonneville{% endblock %}
+
+{% block content %}
+<h1>Vehicle Designer</h1>
+
+<section class="card">
+    <h2>Step 1 / Chassis</h2>
+
+    <p class="metric">
+        Available funds:
+        <strong>£{{ "{:,.0f}".format(builder.cash) }}</strong>
+    </p>
+
+    <p>
+        Select the foundation for the new vehicle.
+    </p>
+</section>
+
+<section class="card builder-section">
+    <h2>Available Chassis</h2>
+
+    {% for chassis in builder.chassis %}
+    <article class="builder-choice">
+        <h3>{{ chassis.name }}</h3>
+
+        <p>{{ chassis.description }}</p>
+
+        <p class="technology-meta">
+            {{ "{:,.0f}".format(chassis.mass_kg) }} kg
+            /
+            £{{ "{:,.0f}".format(chassis.cost_gbp) }}
+        </p>
+
+        <p class="builder-detail">
+            Cd {{ "{:.3f}".format(chassis.drag_coefficient) }}
+            /
+            Frontal area {{ "{:.2f}".format(chassis.frontal_area_m2) }} m²
+            /
+            Grip {{ "{:.2f}".format(chassis.tyre_grip_factor) }}
+        </p>
+
+        <span class="button button-secondary">
+            Select Chassis
+        </span>
+
+    </article>
+    {% endfor %}
+</section>
+
+<div class="actions">
+    <a class="button button-secondary" href="{{ url_for('garage') }}">
+        Cancel Design
+    </a>
+</div>
+{% endblock %}

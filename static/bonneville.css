@@ -275,3 +275,29 @@ nav {
 .garage-note {
     color: var(--muted);
 }
+
+.builder-section {
+    margin-top: 1rem;
+}
+
+.builder-choice {
+    padding: 1rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.builder-choice:first-of-type {
+    border-top: 0;
+}
+
+.builder-choice h3 {
+    margin: 0 0 0.35rem;
+    font-family: Georgia, serif;
+}
+
+.builder-choice p {
+    color: var(--muted);
+}
+
+.builder-detail {
+    font-size: 0.85rem;
+}

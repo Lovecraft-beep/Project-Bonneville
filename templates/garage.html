@@ -96,8 +96,10 @@
 </section>
 
 {% if garage.can_design_vehicle %}
-<p class="garage-note">
-    Vehicle design will be added to the browser workflow in a later 0.7d step.
-</p>
+<div class="actions">
+    <a class="button" href="{{ url_for('design_vehicle') }}">
+        Design New Vehicle
+    </a>
+</div>
 {% endif %}
 {% endblock %}

@@ -66,3 +66,10 @@ def garage():
         "garage.html",
         garage=campaign_app.garage_summary(),
     )
+
+@app.get("/garage/design")
+def design_vehicle():
+    return render_template(
+        "vehicle_design.html",
+        builder=campaign_app.vehicle_builder_summary(),
+    )
