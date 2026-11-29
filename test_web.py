@@ -278,5 +278,45 @@ class WebAdapterTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    def test_vehicle_designer_brakes_step_renders_choices(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+        engine = builder["engines"][0]
+        gearbox = web.campaign_app.available_gearboxes_for_engine(
+            engine["name"]
+        )[0]
+
+        response = self.client.get(
+            "/garage/design/brakes",
+            query_string={
+                "chassis_id": chassis["chassis_id"],
+                "engine_name": engine["name"],
+                "gearbox_name": gearbox["name"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Step 4 / Brakes", response.data)
+        self.assertIn(chassis["name"].encode(), response.data)
+        self.assertIn(engine["name"].encode(), response.data)
+        self.assertIn(gearbox["name"].encode(), response.data)
+        self.assertIn(builder["brakes"][0]["name"].encode(), response.data)
+
+    def test_vehicle_designer_brakes_step_rejects_incompatible_gearbox(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+        engine = builder["engines"][0]
+
+        response = self.client.get(
+            "/garage/design/brakes",
+            query_string={
+                "chassis_id": chassis["chassis_id"],
+                "engine_name": engine["name"],
+                "gearbox_name": "not-a-valid-gearbox",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Select Brakes | Project Bonneville{% endblock %}
+
+{% block content %}
+<h1>Vehicle Designer</h1>
+
+<section class="card">
+    <h2>Step 4 / Brakes</h2>
+
+    <p class="metric">
+        Chassis: <strong>{{ chassis.name }}</strong>
+    </p>
+    <p class="metric">
+        Engine: <strong>{{ engine.name }}</strong>
+    </p>
+    <p class="metric">
+        Gearbox: <strong>{{ gearbox.name }}</strong>
+    </p>
+</section>
+
+<section class="card builder-section">
+    <h2>Available Brake Systems</h2>
+
+    {% for brakes in builder.brakes %}
+    <article class="builder-choice">
+        <h3>{{ brakes.name }}</h3>
+
+        <p class="technology-meta">
+            {{ "{:.2f}".format(brakes.max_braking_g) }} g
+            /
+            £{{ "{:,.0f}".format(brakes.cost_gbp) }}
+        </p>
+
+        <span class="button button-secondary">
+            Select Brakes
+        </span>
+    </article>
+    {% endfor %}
+</section>
+
+<div class="actions">
+    <a
+        class="button button-secondary"
+        href="{{ url_for(
+            'design_vehicle_gearbox',
+            chassis_id=chassis.chassis_id,
+            engine_name=engine.name
+        ) }}"
+    >
+        Back to Gearbox
+    </a>
+
+    <a class="button button-secondary" href="{{ url_for('garage') }}">
+        Cancel Design
+    </a>
+</div>
+{% endblock %}

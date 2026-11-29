@@ -51,9 +51,18 @@
         </p>
         {% endif %}
 
-        <span class="button button-secondary">
+        <a
+            class="button"
+            href="{{ url_for(
+                'design_vehicle_brakes',
+                chassis_id=chassis.chassis_id,
+                engine_name=engine.name,
+                gearbox_name=gearbox.name
+            ) }}"
+        >
             Select Gearbox
-        </span>
+        </a>
+
     </article>
     {% endfor %}
 </section>
