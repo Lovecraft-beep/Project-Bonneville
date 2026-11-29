@@ -183,3 +183,18 @@ def design_vehicle_brakes():
         engine=engine,
         gearbox=gearbox,
     )
+
+@app.get("/garage/design/confirm")
+def design_vehicle_confirm():
+    quote = campaign_app.vehicle_build_quote(
+        request.args["chassis_id"],
+        request.args["engine_name"],
+        request.args["gearbox_name"],
+        request.args["brakes_name"],
+        request.args.get("vehicle_name"),
+    )
+
+    return render_template(
+        "vehicle_design_confirm.html",
+        quote=quote,
+    )

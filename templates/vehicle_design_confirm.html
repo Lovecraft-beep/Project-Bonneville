@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Confirm Vehicle | Project Bonneville{% endblock %}
+
+{% block content %}
+<h1>Vehicle Designer</h1>
+
+<section class="card">
+    <h2>Step 5 / Confirm</h2>
+
+    <p>
+        Review the proposed vehicle before construction.
+        No money has been spent yet.
+    </p>
+</section>
+
+<div class="dashboard-grid builder-summary">
+    <section class="card">
+        <h2>Vehicle</h2>
+
+        <p class="metric">
+            Name: <strong>{{ quote.vehicle_name }}</strong>
+        </p>
+        <p class="metric">
+            Chassis: <strong>{{ quote.chassis_name }}</strong>
+        </p>
+        <p class="metric">
+            Engine:
+            <strong>
+                {{ quote.engine_name }}
+                / {{ "{:,.0f}".format(quote.engine_power_hp) }} hp
+            </strong>
+        </p>
+        <p class="metric">
+            Gearbox: <strong>{{ quote.gearbox_name }}</strong>
+        </p>
+        <p class="metric">
+            Brakes: <strong>{{ quote.brakes_name }}</strong>
+        </p>
+    </section>
+
+    <section class="card">
+        <h2>Specification</h2>
+
+        <p class="metric">
+            Mass: <strong>{{ "{:,.0f}".format(quote.mass_kg) }} kg</strong>
+        </p>
+        <p class="metric">
+            Drag coefficient:
+            <strong>{{ "{:.3f}".format(quote.drag_coefficient) }}</strong>
+        </p>
+        <p class="metric">
+            Frontal area:
+            <strong>{{ "{:.2f}".format(quote.frontal_area_m2) }} m²</strong>
+        </p>
+        <p class="metric">
+            Tyre grip:
+            <strong>{{ "{:.2f}".format(quote.tyre_grip_factor) }}</strong>
+        </p>
+        <p class="metric">
+            Aero drag reduction:
+            <strong>{{ "{:.0%}".format(quote.drag_reduction) }}</strong>
+        </p>
+    </section>
+
+    <section class="card">
+        <h2>Construction</h2>
+
+        <p class="metric">
+            Cost:
+            <strong>£{{ "{:,.0f}".format(quote.total_cost_gbp) }}</strong>
+        </p>
+        <p class="metric">
+            Complexity: <strong>{{ quote.complexity }}/5</strong>
+        </p>
+        <p class="metric">
+            Build time: <strong>{{ quote.build_turns }} turn(s)</strong>
+        </p>
+        <p class="metric">
+            Available funds:
+            <strong>£{{ "{:,.0f}".format(quote.current_cash) }}</strong>
+        </p>
+        <p class="metric">
+            Remaining after construction:
+            <strong>£{{ "{:,.0f}".format(quote.remaining_cash) }}</strong>
+        </p>
+    </section>
+</div>
+
+<section class="card builder-section">
+    <h2>Vehicle Name</h2>
+
+    <form method="get" action="{{ url_for('design_vehicle_confirm') }}">
+        <input type="hidden" name="chassis_id" value="{{ quote.chassis_id }}">
+        <input type="hidden" name="engine_name" value="{{ quote.engine_name }}">
+        <input type="hidden" name="gearbox_name" value="{{ quote.gearbox_name }}">
+        <input type="hidden" name="brakes_name" value="{{ quote.brakes_name }}">
+
+        <label for="vehicle_name">Name</label>
+        <input
+            id="vehicle_name"
+            name="vehicle_name"
+            value="{{ quote.vehicle_name }}"
+            required
+        >
+
+        <button type="submit">Update Name</button>
+    </form>
+</section>
+
+<div class="actions">
+    <span class="button button-secondary">
+        Start Construction
+    </span>
+
+    <a class="button button-secondary" href="{{ url_for('garage') }}">
+        Cancel Design
+    </a>
+</div>
+{% endblock %}

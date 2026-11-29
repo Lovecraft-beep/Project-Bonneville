@@ -3,7 +3,7 @@
 from pathlib import Path
 import tempfile
 import unittest
-
+from copy import deepcopy
 import web
 from application import CampaignApplication
 
@@ -317,6 +317,53 @@ class WebAdapterTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+    def test_vehicle_designer_confirmation_renders_quote(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+        engine = builder["engines"][0]
+        gearbox = web.campaign_app.available_gearboxes_for_engine(
+            engine["name"]
+        )[0]
+        brakes = builder["brakes"][0]
+
+        response = self.client.get(
+            "/garage/design/confirm",
+            query_string={
+                "chassis_id": chassis["chassis_id"],
+                "engine_name": engine["name"],
+                "gearbox_name": gearbox["name"],
+                "brakes_name": brakes["name"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Step 5 / Confirm", response.data)
+        self.assertIn(builder["suggested_name"].encode(), response.data)
+        self.assertIn(chassis["name"].encode(), response.data)
+        self.assertIn(engine["name"].encode(), response.data)
+
+    def test_vehicle_designer_confirmation_does_not_mutate_campaign(self):
+        before = deepcopy(web.campaign_app.campaign)
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+        engine = builder["engines"][0]
+        gearbox = web.campaign_app.available_gearboxes_for_engine(
+            engine["name"]
+        )[0]
+        brakes = builder["brakes"][0]
+
+        response = self.client.get(
+            "/garage/design/confirm",
+            query_string={
+                "chassis_id": chassis["chassis_id"],
+                "engine_name": engine["name"],
+                "gearbox_name": gearbox["name"],
+                "brakes_name": brakes["name"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(web.campaign_app.campaign, before)
 
 if __name__ == "__main__":
     unittest.main()
