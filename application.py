@@ -1,8 +1,13 @@
 """UI-independent application boundary for campaign operations."""
 
+from math import isfinite
 from pathlib import Path
 
 import management
+from brakes import available_brakes
+from chassis import available_chassis
+from engines import AVAILABLE_ENGINES, available_engines
+from gearbox import available_transmissions
 from management import CampaignState, load_campaign, reset_campaign, save_campaign
 from research import (
     AERODYNAMICS_TECHNOLOGY_TREE,
@@ -12,6 +17,7 @@ from research import (
     GEARBOX_TECHNOLOGY_TREE,
     TYRE_TECHNOLOGY_TREE,
     TECHNOLOGY_NAME_BY_ID,
+    aerodynamics_effects,
 )
 from vehicle_designer import build_vehicle_from_garage_entry
 
@@ -116,6 +122,74 @@ class CampaignApplication:
             ],
             "vehicles": vehicles,
         }
+
+    def vehicle_builder_summary(self):
+        """Return the available vehicle-builder choices without changing state."""
+        research = self.campaign.research
+        return {
+            "can_design_vehicle": self.campaign.record_attempt is None,
+            "suggested_name": management.next_vehicle_name(self.campaign),
+            "cash": self.campaign.team.cash,
+            "current_year": self.campaign.current_year,
+            "aerodynamics": {
+                "researched_technology_ids": list(research.aerodynamics_technology),
+                "drag_reduction": aerodynamics_effects(
+                    research.aerodynamics_technology
+                )["drag_reduction"],
+            },
+            "chassis": [
+                {
+                    "chassis_id": item.chassis_id,
+                    "name": item.name,
+                    "mass_kg": item.mass_kg,
+                    "cost_gbp": item.cost_gbp,
+                    "description": item.description,
+                    "drag_coefficient": item.drag_coefficient,
+                    "frontal_area_m2": item.frontal_area_m2,
+                    "tyre_grip_factor": item.tyre_grip_factor,
+                }
+                for item in available_chassis(research.chassis_technology)
+            ],
+            "engines": [
+                {
+                    "name": item.name,
+                    "power_hp": item.power_hp,
+                    "purchase_cost_gbp": item.purchase_cost_gbp,
+                    "reliability": item.reliability,
+                }
+                for item in available_engines(research.engine_technology)
+            ],
+            "brakes": [
+                {
+                    "name": item.name,
+                    "max_braking_g": item.max_braking_g,
+                    "cost_gbp": item.cost_gbp,
+                }
+                for item in available_brakes(
+                    self.campaign.current_year, research.brake_technology
+                )
+            ],
+        }
+
+    def available_gearboxes_for_engine(self, engine_name):
+        """Return compatible, unlocked gearboxes for a stock catalogue engine."""
+        if engine_name not in AVAILABLE_ENGINES:
+            raise ValueError(f"unknown engine: {engine_name}")
+        return [
+            {
+                "name": gearbox.name,
+                "gear_count": gearbox.gear_count,
+                "efficiency": gearbox.efficiency,
+                "cost_gbp": gearbox.cost_gbp,
+                "max_power_hp": (
+                    gearbox.max_power_hp if isfinite(gearbox.max_power_hp) else None
+                ),
+            }
+            for gearbox in available_transmissions(
+                AVAILABLE_ENGINES[engine_name],
+                self.campaign.research.gearbox_technology,
+            )
+        ]
 
     def select_development_program(self, program_id):
         """Select and persist the major development programme for the current era."""

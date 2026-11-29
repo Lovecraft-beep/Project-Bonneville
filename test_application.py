@@ -11,8 +11,12 @@ from unittest.mock import patch
 
 import management
 from application import CampaignApplication
-from engines import PIONEER_SINGLE_CYLINDER
+from brakes import available_brakes
+from chassis import available_chassis
+from engines import AVAILABLE_ENGINES, PIONEER_SINGLE_CYLINDER, available_engines
+from gearbox import available_transmissions
 from management import CampaignState, load_campaign, save_campaign
+from research import aerodynamics_effects
 from vehicle_designer import build_vehicle_from_garage_entry
 
 
@@ -252,6 +256,161 @@ class CampaignApplicationTests(unittest.TestCase):
             json.dumps(summary)
             self.assertEqual(app.campaign, before)
 
+    def test_fresh_vehicle_builder_summary_is_json_serialisable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+
+            summary = app.vehicle_builder_summary()
+
+            self.assertTrue(summary["can_design_vehicle"])
+            self.assertEqual(summary["suggested_name"], management.next_vehicle_name(app.campaign))
+            self.assertEqual(summary["cash"], app.campaign.team.cash)
+            self.assertEqual(summary["current_year"], app.campaign.current_year)
+            self.assertEqual(summary["aerodynamics"]["researched_technology_ids"], [])
+            json.dumps(summary, allow_nan=False)
+
+    def test_vehicle_builder_summary_uses_campaign_choices_and_effects(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            campaign = app.campaign
+            campaign.research.chassis_technology.append("carriage_frame")
+            campaign.research.engine_technology.append("wind_deflector")
+            campaign.research.brake_technology.append("mechanical_drum_brakes")
+            campaign.research.aerodynamics_technology.extend(
+                ["wind_deflector", "wheel_fairings_spats"]
+            )
+            campaign.garage.vehicles.append(
+                management.GarageVehicle(
+                    "Test Car 01", "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                    "2-Speed Transmission", "Wooden block brakes",
+                )
+            )
+            campaign.record_attempt = management.CampaignRecordAttempt(
+                "team_record", "Test Car 01", "Public Roads", 1924, 2
+            )
+            before = deepcopy(campaign)
+
+            summary = app.vehicle_builder_summary()
+
+            self.assertFalse(summary["can_design_vehicle"])
+            self.assertEqual(summary["suggested_name"], management.next_vehicle_name(campaign))
+            self.assertEqual(
+                summary["aerodynamics"],
+                {
+                    "researched_technology_ids": campaign.research.aerodynamics_technology,
+                    "drag_reduction": aerodynamics_effects(
+                        campaign.research.aerodynamics_technology
+                    )["drag_reduction"],
+                },
+            )
+            self.assertEqual(
+                summary["chassis"],
+                [
+                    {
+                        "chassis_id": item.chassis_id,
+                        "name": item.name,
+                        "mass_kg": item.mass_kg,
+                        "cost_gbp": item.cost_gbp,
+                        "description": item.description,
+                        "drag_coefficient": item.drag_coefficient,
+                        "frontal_area_m2": item.frontal_area_m2,
+                        "tyre_grip_factor": item.tyre_grip_factor,
+                    }
+                    for item in available_chassis(campaign.research.chassis_technology)
+                ],
+            )
+            self.assertEqual(
+                summary["engines"],
+                [
+                    {
+                        "name": item.name,
+                        "power_hp": item.power_hp,
+                        "purchase_cost_gbp": item.purchase_cost_gbp,
+                        "reliability": item.reliability,
+                    }
+                    for item in available_engines(campaign.research.engine_technology)
+                ],
+            )
+            self.assertEqual(
+                summary["brakes"],
+                [
+                    {
+                        "name": item.name,
+                        "max_braking_g": item.max_braking_g,
+                        "cost_gbp": item.cost_gbp,
+                    }
+                    for item in available_brakes(
+                        campaign.current_year, campaign.research.brake_technology
+                    )
+                ],
+            )
+            self.assertGreater(summary["aerodynamics"]["drag_reduction"], 0)
+            json.dumps(summary, allow_nan=False)
+            summary["aerodynamics"]["researched_technology_ids"].clear()
+            self.assertEqual(campaign, before)
+
+    def test_available_gearboxes_use_stock_engine_and_research(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            app.campaign.research.gearbox_technology.append(
+                "three_speed_sliding_mesh_gearbox"
+            )
+            app.campaign.engine_tune_stages[PIONEER_SINGLE_CYLINDER.name] = 3
+            before = deepcopy(app.campaign)
+            engine = AVAILABLE_ENGINES[PIONEER_SINGLE_CYLINDER.name]
+
+            with patch(
+                "application.available_transmissions", wraps=available_transmissions
+            ) as get_transmissions:
+                gearboxes = app.available_gearboxes_for_engine(engine.name)
+
+            get_transmissions.assert_called_once_with(
+                engine, app.campaign.research.gearbox_technology
+            )
+            self.assertEqual(
+                gearboxes,
+                [
+                    {
+                        "name": item.name,
+                        "gear_count": item.gear_count,
+                        "efficiency": item.efficiency,
+                        "cost_gbp": item.cost_gbp,
+                        "max_power_hp": item.max_power_hp,
+                    }
+                    for item in available_transmissions(
+                        engine, app.campaign.research.gearbox_technology
+                    )
+                ],
+            )
+            self.assertEqual(len(gearboxes), 2)
+            json.dumps(gearboxes, allow_nan=False)
+            self.assertEqual(app.campaign, before)
+
+    def test_available_gearboxes_handle_unlimited_rating_and_unknown_engine(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            engine = next(
+                item for item in AVAILABLE_ENGINES.values()
+                if item.torque_curve_type == "rocket"
+            )
+            before = deepcopy(app.campaign)
+
+            gearboxes = app.available_gearboxes_for_engine(engine.name)
+
+            self.assertEqual(
+                [item["name"] for item in gearboxes],
+                [
+                    item.name for item in available_transmissions(
+                        engine, app.campaign.research.gearbox_technology
+                    )
+                ],
+            )
+            self.assertEqual(gearboxes[0]["max_power_hp"], None)
+            json.dumps(gearboxes, allow_nan=False)
+            with self.assertRaisesRegex(ValueError, "unknown engine"):
+                app.available_gearboxes_for_engine("unknown engine")
+            self.assertEqual(app.campaign, before)
+
     def test_research_summary_is_json_serialisable_and_has_all_branches(self):
         with tempfile.TemporaryDirectory() as directory:
             app = CampaignApplication(Path(directory) / "campaign.json")
@@ -378,11 +537,14 @@ import tempfile
 from pathlib import Path
 
 from application import CampaignApplication
+from engines import PIONEER_SINGLE_CYLINDER
 
 with tempfile.TemporaryDirectory() as directory:
     app = CampaignApplication(Path(directory) / "campaign.json")
     app.summary()
     app.garage_summary()
+    app.vehicle_builder_summary()
+    app.available_gearboxes_for_engine(PIONEER_SINGLE_CYLINDER.name)
 
 assert "tkinter" not in sys.modules
 assert "ui.app" not in sys.modules
