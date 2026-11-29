@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Select Engine | Project Bonneville{% endblock %}
+
+{% block content %}
+<h1>Vehicle Designer</h1>
+
+<section class="card">
+    <h2>Step 2 / Engine</h2>
+
+    <p class="metric">
+        Selected chassis:
+        <strong>{{ chassis.name }}</strong>
+    </p>
+
+    <p>
+        Select the engine for the new vehicle.
+    </p>
+</section>
+
+<section class="card builder-section">
+    <h2>Available Engines</h2>
+
+    {% for engine in builder.engines %}
+    <article class="builder-choice">
+        <h3>{{ engine.name }}</h3>
+
+        <p class="technology-meta">
+            {{ "{:,.0f}".format(engine.power_hp) }} hp
+            /
+            £{{ "{:,.0f}".format(engine.purchase_cost_gbp) }}
+            /
+            Reliability {{ "{:.0%}".format(engine.reliability) }}
+        </p>
+
+        <span class="button button-secondary">
+            Select Engine
+        </span>
+    </article>
+    {% endfor %}
+</section>
+
+<div class="actions">
+    <a
+        class="button button-secondary"
+        href="{{ url_for('design_vehicle') }}"
+    >
+        Back to Chassis
+    </a>
+
+    <a class="button button-secondary" href="{{ url_for('garage') }}">
+        Cancel Design
+    </a>
+</div>
+{% endblock %}

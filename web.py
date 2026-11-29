@@ -73,3 +73,25 @@ def design_vehicle():
         "vehicle_design.html",
         builder=campaign_app.vehicle_builder_summary(),
     )
+
+@app.get("/garage/design/engine")
+def design_vehicle_engine():
+    builder = campaign_app.vehicle_builder_summary()
+    chassis_id = request.args["chassis_id"]
+
+    chassis = next(
+        (
+            item
+            for item in builder["chassis"]
+            if item["chassis_id"] == chassis_id
+        ),
+        None,
+    )
+    if chassis is None:
+        return "Unknown chassis", 400
+
+    return render_template(
+        "vehicle_design_engine.html",
+        builder=builder,
+        chassis=chassis,
+    )

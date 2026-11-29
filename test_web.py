@@ -204,6 +204,27 @@ class WebAdapterTests(unittest.TestCase):
         self.assertIn(b"Vehicle Designer", response.data)
         self.assertIn(b"Step 1 / Chassis", response.data)
         self.assertIn(b"Available Chassis", response.data)
+
+    def test_vehicle_designer_engine_step_renders_selected_chassis(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+
+        response = self.client.get(
+            "/garage/design/engine",
+            query_string={"chassis_id": chassis["chassis_id"]},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Step 2 / Engine", response.data)
+        self.assertIn(chassis["name"].encode(), response.data)
+
+    def test_vehicle_designer_engine_step_rejects_unknown_chassis(self):
+        response = self.client.get(
+            "/garage/design/engine",
+            query_string={"chassis_id": "definitely-not-a-chassis"},
+        )
+
+        self.assertEqual(response.status_code, 400)
         
 if __name__ == "__main__":
     unittest.main()

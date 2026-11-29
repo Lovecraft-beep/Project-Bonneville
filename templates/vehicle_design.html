@@ -41,9 +41,12 @@
             Grip {{ "{:.2f}".format(chassis.tyre_grip_factor) }}
         </p>
 
-        <span class="button button-secondary">
+        <a
+            class="button"
+            href="{{ url_for('design_vehicle_engine', chassis_id=chassis.chassis_id) }}"
+        >
             Select Chassis
-        </span>
+        </a>
 
     </article>
     {% endfor %}
