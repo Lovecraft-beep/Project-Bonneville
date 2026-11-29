@@ -11,10 +11,10 @@ from unittest.mock import patch
 
 import management
 from application import CampaignApplication
-from brakes import available_brakes
-from chassis import available_chassis
+from brakes import BRAKE_CATALOG, available_brakes
+from chassis import CHASSIS_CATALOG, available_chassis
 from engines import AVAILABLE_ENGINES, PIONEER_SINGLE_CYLINDER, available_engines
-from gearbox import available_transmissions
+from gearbox import TRANSMISSION_CATALOG, available_transmissions
 from management import CampaignState, load_campaign, save_campaign
 from research import aerodynamics_effects
 from vehicle_designer import build_vehicle_from_garage_entry
@@ -411,6 +411,161 @@ class CampaignApplicationTests(unittest.TestCase):
                 app.available_gearboxes_for_engine("unknown engine")
             self.assertEqual(app.campaign, before)
 
+    def test_fresh_vehicle_build_quote_is_json_serialisable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            before = deepcopy(app.campaign)
+
+            quote = app.vehicle_build_quote(
+                "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                "2-Speed Transmission", "Wooden block brakes",
+            )
+
+            self.assertEqual(quote["vehicle_name"], management.next_vehicle_name(app.campaign))
+            self.assertEqual(quote["aerodynamics_technology"], [])
+            json.dumps(quote, allow_nan=False)
+            self.assertEqual(app.campaign, before)
+
+    def test_vehicle_build_quote_uses_stock_components_and_preserves_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save_path = Path(directory) / "campaign.json"
+            app = CampaignApplication(save_path)
+            campaign = app.campaign
+            chassis = available_chassis(campaign.research.chassis_technology)[0]
+            engine = available_engines(campaign.research.engine_technology)[0]
+            gearbox = available_transmissions(engine, campaign.research.gearbox_technology)[0]
+            brakes = available_brakes(campaign.current_year, campaign.research.brake_technology)[0]
+            campaign.research.aerodynamics_technology.extend(
+                ["wind_deflector", "basic_streamlining"]
+            )
+            campaign.engine_tune_stages[engine.name] = 3
+            campaign.team.cash = 1
+            campaign.garage.vehicles.append(
+                management.GarageVehicle(
+                    "Test Car 01", chassis.chassis_id, engine.name, gearbox.name,
+                    brakes.name, gearbox_ratios=(7.0,), gearbox_final_drive=8.0,
+                    engine_tune_stage=3,
+                )
+            )
+            before = deepcopy(campaign)
+            catalogues_before = deepcopy((CHASSIS_CATALOG, AVAILABLE_ENGINES, TRANSMISSION_CATALOG, BRAKE_CATALOG))
+
+            with patch(
+                "application.build_vehicle_from_garage_entry",
+                wraps=build_vehicle_from_garage_entry,
+            ) as build, patch.object(app, "save") as save:
+                quote = app.vehicle_build_quote(
+                    chassis.chassis_id, engine.name, gearbox.name, brakes.name
+                )
+
+            save.assert_not_called()
+            entry = build.call_args.args[0]
+            self.assertEqual(entry.engine_tune_stage, 0)
+            self.assertEqual(entry.gearbox_ratios, ())
+            self.assertIsNone(entry.gearbox_final_drive)
+            vehicle = build_vehicle_from_garage_entry(entry)
+            cost = round(chassis.cost_gbp + engine.purchase_cost_gbp + gearbox.cost_gbp + brakes.cost_gbp)
+            complexity = management.vehicle_construction_complexity(entry)
+            self.assertEqual(
+                quote,
+                {
+                    "vehicle_name": management.next_vehicle_name(campaign),
+                    "chassis_id": chassis.chassis_id,
+                    "chassis_name": chassis.name,
+                    "engine_name": engine.name,
+                    "engine_power_hp": engine.power_hp,
+                    "gearbox_name": gearbox.name,
+                    "brakes_name": brakes.name,
+                    "aerodynamics_technology": campaign.research.aerodynamics_technology,
+                    "drag_reduction": aerodynamics_effects(
+                        campaign.research.aerodynamics_technology
+                    )["drag_reduction"],
+                    "mass_kg": vehicle.mass,
+                    "drag_coefficient": vehicle.cd,
+                    "frontal_area_m2": vehicle.area,
+                    "tyre_grip_factor": vehicle.tyre_grip_factor,
+                    "total_cost_gbp": cost,
+                    "complexity": complexity,
+                    "build_turns": complexity,
+                    "current_cash": 1,
+                    "remaining_cash": 1 - cost,
+                },
+            )
+            self.assertGreater(quote["drag_reduction"], 0)
+            self.assertLess(quote["drag_coefficient"], chassis.drag_coefficient)
+            self.assertLess(quote["remaining_cash"], 0)
+            json.dumps(quote, allow_nan=False)
+            quote["aerodynamics_technology"].clear()
+            self.assertEqual(campaign, before)
+            self.assertEqual(
+                (CHASSIS_CATALOG, AVAILABLE_ENGINES, TRANSMISSION_CATALOG, BRAKE_CATALOG),
+                catalogues_before,
+            )
+            self.assertFalse(save_path.exists())
+
+    def test_vehicle_build_quote_validates_names_and_record_attempt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            args = ("improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                    "2-Speed Transmission", "Wooden block brakes")
+            for name, location in (
+                ("Garage car", "garage"),
+                ("Museum car", "museum"),
+                ("Building car", "construction"),
+            ):
+                entry = management.GarageVehicle(name, *args)
+                if location == "construction":
+                    app.campaign.vehicle_construction.append(
+                        management.VehicleConstruction(entry, 1, 1, 1)
+                    )
+                else:
+                    getattr(app.campaign.garage, "vehicles" if location == "garage" else "museum").append(entry)
+
+            before = deepcopy(app.campaign)
+            quote = app.vehicle_build_quote(*args, vehicle_name="  New car  ")
+            self.assertEqual(quote["vehicle_name"], "New car")
+            for name in ("", "  ", " garage CAR ", " MUSEUM car ", " building CAR "):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    app.vehicle_build_quote(*args, vehicle_name=name)
+            self.assertEqual(app.campaign, before)
+
+            app.campaign.record_attempt = management.CampaignRecordAttempt(
+                "team_record", "Garage car", "Public Roads", 1924, 2
+            )
+            before = deepcopy(app.campaign)
+            with self.assertRaisesRegex(ValueError, "record attempt"):
+                app.vehicle_build_quote(*args)
+            self.assertEqual(app.campaign, before)
+
+    def test_vehicle_build_quote_rejects_unknown_and_unavailable_components(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            campaign = app.campaign
+            engine = PIONEER_SINGLE_CYLINDER
+            args = ["improvised_chassis", engine.name,
+                    "2-Speed Transmission", "Wooden block brakes"]
+            locked = [
+                next(item.chassis_id for item in CHASSIS_CATALOG
+                     if item not in available_chassis(campaign.research.chassis_technology)),
+                next(item.name for item in AVAILABLE_ENGINES.values()
+                     if item not in available_engines(campaign.research.engine_technology)),
+                next(item.name for item in TRANSMISSION_CATALOG
+                     if item.required_technology is not None
+                     and item not in available_transmissions(engine, campaign.research.gearbox_technology)),
+                next(item.name for item in BRAKE_CATALOG
+                     if item not in available_brakes(campaign.current_year, campaign.research.brake_technology)),
+            ]
+            before = deepcopy(campaign)
+            for index in range(4):
+                for value in ("unknown", locked[index]):
+                    choices = list(args)
+                    choices[index] = value
+                    with self.subTest(component=index, value=value), self.assertRaises(ValueError):
+                        app.vehicle_build_quote(*choices)
+            with self.assertRaises(ValueError):
+                app.vehicle_build_quote(args[0], args[1], TRANSMISSION_CATALOG[0].name, args[3])
+            self.assertEqual(campaign, before)
+
     def test_research_summary_is_json_serialisable_and_has_all_branches(self):
         with tempfile.TemporaryDirectory() as directory:
             app = CampaignApplication(Path(directory) / "campaign.json")
@@ -545,6 +700,10 @@ with tempfile.TemporaryDirectory() as directory:
     app.garage_summary()
     app.vehicle_builder_summary()
     app.available_gearboxes_for_engine(PIONEER_SINGLE_CYLINDER.name)
+    app.vehicle_build_quote(
+        "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+        "2-Speed Transmission", "Wooden block brakes",
+    )
 
 assert "tkinter" not in sys.modules
 assert "ui.app" not in sys.modules

@@ -191,6 +191,95 @@ class CampaignApplication:
             )
         ]
 
+    def vehicle_build_quote(
+        self, chassis_id, engine_name, gearbox_name, brakes_name, vehicle_name=None
+    ):
+        """Quote a stock vehicle design without changing or saving the campaign."""
+        campaign = self.campaign
+        if campaign.record_attempt is not None:
+            raise ValueError("finish the official record attempt before designing a vehicle")
+
+        research = campaign.research
+        chassis = next(
+            (item for item in available_chassis(research.chassis_technology)
+             if item.chassis_id == chassis_id),
+            None,
+        )
+        if chassis is None:
+            raise ValueError(f"unknown or unavailable chassis: {chassis_id}")
+        engine = next(
+            (item for item in available_engines(research.engine_technology)
+             if item.name == engine_name),
+            None,
+        )
+        if engine is None:
+            raise ValueError(f"unknown or unavailable engine: {engine_name}")
+        gearbox = next(
+            (item for item in available_transmissions(engine, research.gearbox_technology)
+             if item.name == gearbox_name),
+            None,
+        )
+        if gearbox is None:
+            raise ValueError(f"unknown or unavailable gearbox: {gearbox_name}")
+        brakes = next(
+            (item for item in available_brakes(campaign.current_year, research.brake_technology)
+             if item.name == brakes_name),
+            None,
+        )
+        if brakes is None:
+            raise ValueError(f"unknown or unavailable brakes: {brakes_name}")
+
+        if vehicle_name is None:
+            vehicle_name = management.next_vehicle_name(campaign)
+        elif isinstance(vehicle_name, str):
+            vehicle_name = vehicle_name.strip()
+        else:
+            raise ValueError("vehicle name must be a string")
+        if not vehicle_name:
+            raise ValueError("vehicle name is required")
+        owned_vehicles = (
+            campaign.garage.vehicles
+            + campaign.garage.museum
+            + [project.vehicle for project in campaign.vehicle_construction]
+        )
+        if any(entry.vehicle_name.casefold() == vehicle_name.casefold()
+               for entry in owned_vehicles):
+            raise ValueError("vehicle name is already in use")
+
+        entry = management.GarageVehicle(
+            vehicle_name=vehicle_name,
+            chassis_id=chassis.chassis_id,
+            engine_name=engine.name,
+            gearbox_name=gearbox.name,
+            brakes_name=brakes.name,
+            aerodynamics_technology=tuple(research.aerodynamics_technology),
+        )
+        vehicle = build_vehicle_from_garage_entry(entry)
+        cost = management.vehicle_replacement_cost(entry)
+        complexity = management.vehicle_construction_complexity(entry)
+        return {
+            "vehicle_name": vehicle_name,
+            "chassis_id": chassis.chassis_id,
+            "chassis_name": chassis.name,
+            "engine_name": vehicle.engine.name,
+            "engine_power_hp": vehicle.engine.power_hp,
+            "gearbox_name": vehicle.gearbox.name,
+            "brakes_name": vehicle.brakes.name,
+            "aerodynamics_technology": list(entry.aerodynamics_technology),
+            "drag_reduction": aerodynamics_effects(entry.aerodynamics_technology)[
+                "drag_reduction"
+            ],
+            "mass_kg": vehicle.mass,
+            "drag_coefficient": vehicle.cd,
+            "frontal_area_m2": vehicle.area,
+            "tyre_grip_factor": vehicle.tyre_grip_factor,
+            "total_cost_gbp": cost,
+            "complexity": complexity,
+            "build_turns": complexity,
+            "current_cash": campaign.team.cash,
+            "remaining_cash": round(campaign.team.cash - cost, 2),
+        }
+
     def select_development_program(self, program_id):
         """Select and persist the major development programme for the current era."""
         result = management.select_development_program(
