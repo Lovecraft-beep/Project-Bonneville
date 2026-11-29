@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Select Gearbox | Project Bonneville{% endblock %}
+
+{% block content %}
+<h1>Vehicle Designer</h1>
+
+<section class="card">
+    <h2>Step 3 / Gearbox</h2>
+
+    <p class="metric">
+        Chassis: <strong>{{ chassis.name }}</strong>
+    </p>
+
+    <p class="metric">
+        Engine:
+        <strong>
+            {{ engine.name }} /
+            {{ "{:,.0f}".format(engine.power_hp) }} hp
+        </strong>
+    </p>
+
+    <p>
+        Select a compatible transmission for the new vehicle.
+    </p>
+</section>
+
+<section class="card builder-section">
+    <h2>Available Gearboxes</h2>
+
+    {% for gearbox in gearboxes %}
+    <article class="builder-choice">
+        <h3>{{ gearbox.name }}</h3>
+
+        <p class="technology-meta">
+            {{ gearbox.gear_count }} gear(s)
+            /
+            {{ "{:.0%}".format(gearbox.efficiency) }} efficiency
+            /
+            £{{ "{:,.0f}".format(gearbox.cost_gbp) }}
+        </p>
+
+        {% if gearbox.max_power_hp %}
+        <p class="builder-detail">
+            Maximum rated power:
+            {{ "{:,.0f}".format(gearbox.max_power_hp) }} hp
+        </p>
+        {% else %}
+        <p class="builder-detail">
+            No finite power rating
+        </p>
+        {% endif %}
+
+        <span class="button button-secondary">
+            Select Gearbox
+        </span>
+    </article>
+    {% endfor %}
+</section>
+
+<div class="actions">
+    <a
+        class="button button-secondary"
+        href="{{ url_for(
+            'design_vehicle_engine',
+            chassis_id=chassis.chassis_id
+        ) }}"
+    >
+        Back to Engine
+    </a>
+
+    <a class="button button-secondary" href="{{ url_for('garage') }}">
+        Cancel Design
+    </a>
+</div>
+{% endblock %}

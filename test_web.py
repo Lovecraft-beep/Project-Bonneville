@@ -225,6 +225,58 @@ class WebAdapterTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
-        
+
+    def test_vehicle_designer_gearbox_step_renders_compatible_choices(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+        engine = builder["engines"][0]
+
+        response = self.client.get(
+            "/garage/design/gearbox",
+            query_string={
+                "chassis_id": chassis["chassis_id"],
+                "engine_name": engine["name"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Step 3 / Gearbox", response.data)
+        self.assertIn(chassis["name"].encode(), response.data)
+        self.assertIn(engine["name"].encode(), response.data)
+
+        gearboxes = web.campaign_app.available_gearboxes_for_engine(
+            engine["name"]
+        )
+        self.assertTrue(gearboxes)
+        self.assertIn(gearboxes[0]["name"].encode(), response.data)
+
+    def test_vehicle_designer_gearbox_step_rejects_unknown_chassis(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        engine = builder["engines"][0]
+
+        response = self.client.get(
+            "/garage/design/gearbox",
+            query_string={
+                "chassis_id": "not-a-real-chassis",
+                "engine_name": engine["name"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_vehicle_designer_gearbox_step_rejects_unknown_engine(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+
+        response = self.client.get(
+            "/garage/design/gearbox",
+            query_string={
+                "chassis_id": chassis["chassis_id"],
+                "engine_name": "not-a-real-engine",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+
 if __name__ == "__main__":
     unittest.main()

@@ -33,9 +33,16 @@
             Reliability {{ "{:.0%}".format(engine.reliability) }}
         </p>
 
-        <span class="button button-secondary">
+        <a
+            class="button"
+            href="{{ url_for(
+                'design_vehicle_gearbox',
+                chassis_id=chassis.chassis_id,
+                engine_name=engine.name
+            ) }}"
+        >
             Select Engine
-        </span>
+        </a>
     </article>
     {% endfor %}
 </section>

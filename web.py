@@ -95,3 +95,41 @@ def design_vehicle_engine():
         builder=builder,
         chassis=chassis,
     )
+
+@app.get("/garage/design/gearbox")
+def design_vehicle_gearbox():
+    builder = campaign_app.vehicle_builder_summary()
+
+    chassis_id = request.args["chassis_id"]
+    engine_name = request.args["engine_name"]
+
+    chassis = next(
+        (
+            item
+            for item in builder["chassis"]
+            if item["chassis_id"] == chassis_id
+        ),
+        None,
+    )
+    if chassis is None:
+        return "Unknown chassis", 400
+
+    engine = next(
+        (
+            item
+            for item in builder["engines"]
+            if item["name"] == engine_name
+        ),
+        None,
+    )
+    if engine is None:
+        return "Unknown engine", 400
+
+    gearboxes = campaign_app.available_gearboxes_for_engine(engine_name)
+
+    return render_template(
+        "vehicle_design_gearbox.html",
+        chassis=chassis,
+        engine=engine,
+        gearboxes=gearboxes,
+    )
