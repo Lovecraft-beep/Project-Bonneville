@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Garage | Project Bonneville{% endblock %}
+
+{% block content %}
+<h1>Garage</h1>
+
+<section class="card">
+    <h2>Vehicle Department</h2>
+
+    <p class="metric">
+        Available funds:
+        <strong>£{{ "{:,.0f}".format(garage.cash) }}</strong>
+    </p>
+
+    {% if garage.record_attempt_active %}
+    <p>
+        An official record attempt is active. New vehicle designs are unavailable
+        until the attempt is complete.
+    </p>
+    {% endif %}
+</section>
+
+{% if garage.under_construction %}
+<section class="card garage-section">
+    <h2>Under Construction</h2>
+
+    {% for project in garage.under_construction %}
+    <article class="garage-vehicle">
+        <h3>{{ project.vehicle_name }}</h3>
+
+        <p class="metric">
+            Complexity: <strong>{{ project.complexity }}/5</strong>
+        </p>
+
+        <p class="metric">
+            Progress:
+            <strong>
+                {{ project.turns_completed }}/{{ project.turns_total }} turns
+            </strong>
+        </p>
+
+        <p class="metric">
+            Remaining: <strong>{{ project.turns_remaining }} turn(s)</strong>
+        </p>
+    </article>
+    {% endfor %}
+</section>
+{% endif %}
+
+<section class="card garage-section">
+    <h2>Active Vehicles</h2>
+
+    {% if garage.vehicles %}
+        {% for vehicle in garage.vehicles %}
+        <article class="garage-vehicle">
+            <div class="garage-vehicle-heading">
+                <h3>{{ vehicle.vehicle_name }}</h3>
+                <span
+                    class="vehicle-condition{% if vehicle.damage %} damaged{% endif %}"
+                >
+                    {{ vehicle.condition }}
+                </span>
+            </div>
+
+            <p class="vehicle-specification">
+                {{ vehicle.engine_name }}
+                / {{ "{:,.0f}".format(vehicle.engine_power_hp) }} hp
+                / {{ vehicle.gearbox_name }}
+                / {{ vehicle.mass_kg | round | int }} kg
+            </p>
+
+            <p class="metric">
+                Wear: <strong>{{ "{:.1f}".format(vehicle.wear) }}%</strong>
+                /
+                Damage: <strong>{{ "{:.1f}".format(vehicle.damage) }}%</strong>
+            </p>
+
+            {% if vehicle.workshop_turns_remaining %}
+            <p class="vehicle-warning">
+                {{ vehicle.workshop_action }}:
+                {{ vehicle.workshop_turns_remaining }} turn(s) remaining
+            </p>
+            {% elif vehicle.unavailable_reason %}
+            <p class="vehicle-warning">
+                {{ vehicle.unavailable_reason }}
+            </p>
+            {% endif %}
+        </article>
+        {% endfor %}
+    {% elif garage.under_construction %}
+        <p>No active vehicles. Construction is still in progress.</p>
+    {% else %}
+        <p>No vehicles in service.</p>
+    {% endif %}
+</section>
+
+{% if garage.can_design_vehicle %}
+<p class="garage-note">
+    Vehicle design will be added to the browser workflow in a later 0.7d step.
+</p>
+{% endif %}
+{% endblock %}

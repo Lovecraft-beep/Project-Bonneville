@@ -188,5 +188,14 @@ class WebAdapterTests(unittest.TestCase):
             available["technology_id"],
         )
 
+    def test_garage_page_renders_application_garage_summary(self):
+        response = self.client.get("/garage")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Garage", response.data)
+        self.assertIn(b"Vehicle Department", response.data)
+        self.assertIn(b"Active Vehicles", response.data)
+        self.assertIn(b"No vehicles in service", response.data)
+        
 if __name__ == "__main__":
     unittest.main()

@@ -59,3 +59,10 @@ def start_research_project():
         request.form["technology_id"],
     )
     return redirect(url_for("research"))
+
+@app.get("/garage")
+def garage():
+    return render_template(
+        "garage.html",
+        garage=campaign_app.garage_summary(),
+    )

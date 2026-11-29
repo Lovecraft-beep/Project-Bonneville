@@ -235,3 +235,43 @@ nav {
 .programme-choice p {
     color: var(--muted);
 }
+
+.garage-section {
+    margin-top: 1rem;
+}
+
+.garage-vehicle {
+    padding: 1rem 0;
+    border-top: 1px solid var(--line);
+}
+
+.garage-vehicle:first-of-type {
+    border-top: 0;
+}
+
+.garage-vehicle h3 {
+    margin: 0;
+    font-family: Georgia, serif;
+}
+
+.garage-vehicle-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.vehicle-condition {
+    color: var(--lime);
+    font-weight: 700;
+}
+
+.vehicle-condition.damaged,
+.vehicle-warning {
+    color: var(--accent);
+}
+
+.vehicle-specification,
+.garage-note {
+    color: var(--muted);
+}
