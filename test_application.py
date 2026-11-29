@@ -566,6 +566,150 @@ class CampaignApplicationTests(unittest.TestCase):
                 app.vehicle_build_quote(args[0], args[1], TRANSMISSION_CATALOG[0].name, args[3])
             self.assertEqual(campaign, before)
 
+    def test_build_vehicle_queues_stock_vehicle_and_persists(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save_path = Path(directory) / "campaign.json"
+            app = CampaignApplication(save_path)
+            campaign = app.campaign
+            args = (
+                "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                "2-Speed Transmission", "Wooden block brakes", "  New car  ",
+            )
+            campaign.research.aerodynamics_technology.extend(
+                ["wind_deflector", "basic_streamlining"]
+            )
+            campaign.engine_tune_stages[PIONEER_SINGLE_CYLINDER.name] = 3
+            campaign.garage.vehicles.append(
+                management.GarageVehicle(
+                    "Donor", *args[:4], engine_tune_stage=3,
+                    gearbox_ratios=(7.0,), gearbox_final_drive=8.0,
+                )
+            )
+            quote = app.vehicle_build_quote(*args)
+            cash_before = campaign.team.cash
+            gearbox = available_transmissions(
+                PIONEER_SINGLE_CYLINDER, campaign.research.gearbox_technology
+            )[0]
+
+            with patch.object(
+                app, "vehicle_build_quote", wraps=app.vehicle_build_quote
+            ) as get_quote, patch("management.reset_vehicle_log") as reset_log:
+                project = app.build_vehicle(*args)
+
+            get_quote.assert_called_once_with(*args)
+            self.assertIsInstance(project, management.VehicleConstruction)
+            self.assertIs(campaign.vehicle_construction[0], project)
+            self.assertEqual(campaign.team.cash, round(cash_before - quote["total_cost_gbp"], 2))
+            entry = project.vehicle
+            self.assertEqual(
+                (entry.vehicle_name, entry.chassis_id, entry.engine_name,
+                 entry.gearbox_name, entry.brakes_name),
+                ("New car", *args[:4]),
+            )
+            self.assertEqual(
+                entry.aerodynamics_technology,
+                ("wind_deflector", "basic_streamlining"),
+            )
+            self.assertEqual(entry.engine_tune_stage, 0)
+            self.assertEqual(entry.gearbox_ratios, ())
+            self.assertIsNone(entry.gearbox_final_drive)
+            vehicle = reset_log.call_args.args[0]
+            reset_log.assert_called_once()
+            self.assertEqual(vehicle.engine.power_hp, PIONEER_SINGLE_CYLINDER.power_hp)
+            self.assertEqual(vehicle.gearbox.gears, gearbox.gears)
+            self.assertEqual(vehicle.gearbox.final_drive, gearbox.final_drive)
+            self.assertEqual(project.complexity, management.vehicle_construction_complexity(entry))
+            self.assertEqual(project.complexity, quote["complexity"])
+            self.assertEqual(project.turns_total, project.complexity)
+            self.assertEqual(project.turns_remaining, project.complexity)
+            restored = load_campaign(save_path)
+            self.assertEqual(restored.team.cash, campaign.team.cash)
+            self.assertEqual(restored.vehicle_construction, [project])
+
+    def test_build_vehicle_rejects_insufficient_funds_without_saving(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save_path = Path(directory) / "campaign.json"
+            app = CampaignApplication(save_path)
+            app.campaign.team.cash = 0
+            before = deepcopy(app.campaign)
+            args = (
+                "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                "2-Speed Transmission", "Wooden block brakes", "New car",
+            )
+
+            with patch("management.build_vehicle", wraps=management.build_vehicle) as build:
+                with patch.object(app, "save") as save:
+                    with self.assertRaisesRegex(ValueError, "insufficient funds"):
+                        app.build_vehicle(*args)
+
+            build.assert_called_once()
+            save.assert_not_called()
+            self.assertFalse(save_path.exists())
+            self.assertEqual(app.campaign, before)
+
+    def test_build_vehicle_rejects_invalid_choices_duplicate_and_record_attempt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save_path = Path(directory) / "campaign.json"
+            app = CampaignApplication(save_path)
+            args = (
+                "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                "2-Speed Transmission", "Wooden block brakes", "New car",
+            )
+            app.campaign.garage.museum.append(management.GarageVehicle("Existing", *args[:4]))
+            before = deepcopy(app.campaign)
+            with patch("management.build_vehicle") as build, patch.object(app, "save") as save:
+                for index in range(4):
+                    choices = list(args)
+                    choices[index] = "unknown"
+                    with self.subTest(component=index), self.assertRaises(ValueError):
+                        app.build_vehicle(*choices)
+                locked_chassis = next(
+                    item.chassis_id for item in CHASSIS_CATALOG
+                    if item.required_technology is not None
+                )
+                with self.assertRaisesRegex(ValueError, "unavailable chassis"):
+                    app.build_vehicle(locked_chassis, *args[1:])
+                with self.assertRaisesRegex(ValueError, "already in use"):
+                    app.build_vehicle(*args[:4], " existing ")
+                app.campaign.record_attempt = management.CampaignRecordAttempt(
+                    "team_record", "Existing", "Public Roads", 1924, 2
+                )
+                locked = deepcopy(app.campaign)
+                with self.assertRaisesRegex(ValueError, "record attempt"):
+                    app.build_vehicle(*args)
+                self.assertEqual(app.campaign, locked)
+                app.campaign.record_attempt = None
+                build.assert_not_called()
+                save.assert_not_called()
+            self.assertEqual(app.campaign, before)
+            self.assertFalse(save_path.exists())
+
+    def test_build_vehicle_rolls_back_late_value_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save_path = Path(directory) / "campaign.json"
+            app = CampaignApplication(save_path)
+            args = (
+                "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                "2-Speed Transmission", "Wooden block brakes", "New car",
+            )
+            existing = management.VehicleConstruction(
+                management.GarageVehicle("Existing", *args[:4]), 1, 1, 1
+            )
+            app.campaign.vehicle_construction.append(existing)
+            projects = app.campaign.vehicle_construction
+            before = deepcopy(app.campaign)
+
+            with patch("management.reset_vehicle_log", side_effect=ValueError("log error")):
+                with patch.object(app, "save") as save:
+                    with self.assertRaisesRegex(ValueError, "log error"):
+                        app.build_vehicle(*args)
+
+            save.assert_not_called()
+            self.assertEqual(app.campaign, before)
+            self.assertIs(app.campaign.vehicle_construction, projects)
+            self.assertIs(projects[0], existing)
+            self.assertFalse(save_path.exists())
+
     def test_research_summary_is_json_serialisable_and_has_all_branches(self):
         with tempfile.TemporaryDirectory() as directory:
             app = CampaignApplication(Path(directory) / "campaign.json")

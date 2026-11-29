@@ -280,6 +280,35 @@ class CampaignApplication:
             "remaining_cash": round(campaign.team.cash - cost, 2),
         }
 
+    def build_vehicle(
+        self, chassis_id, engine_name, gearbox_name, brakes_name, vehicle_name
+    ):
+        """Validate, queue, and persist construction of a stock vehicle."""
+        quote = self.vehicle_build_quote(
+            chassis_id, engine_name, gearbox_name, brakes_name, vehicle_name
+        )
+        entry = management.GarageVehicle(
+            vehicle_name=quote["vehicle_name"],
+            chassis_id=quote["chassis_id"],
+            engine_name=quote["engine_name"],
+            gearbox_name=quote["gearbox_name"],
+            brakes_name=quote["brakes_name"],
+            aerodynamics_technology=tuple(quote["aerodynamics_technology"]),
+        )
+        vehicle = build_vehicle_from_garage_entry(entry)
+        cash_before = self.campaign.team.cash
+        construction_before = list(self.campaign.vehicle_construction)
+        try:
+            project = management.build_vehicle(
+                self.campaign, entry, quote["total_cost_gbp"], vehicle=vehicle
+            )
+        except ValueError:
+            self.campaign.team.cash = cash_before
+            self.campaign.vehicle_construction[:] = construction_before
+            raise
+        self.save()
+        return project
+
     def select_development_program(self, program_id):
         """Select and persist the major development programme for the current era."""
         result = management.select_development_program(
