@@ -198,3 +198,14 @@ def design_vehicle_confirm():
         "vehicle_design_confirm.html",
         quote=quote,
     )
+
+@app.post("/garage/design/build")
+def build_designed_vehicle():
+    campaign_app.build_vehicle(
+        request.form["chassis_id"],
+        request.form["engine_name"],
+        request.form["gearbox_name"],
+        request.form["brakes_name"],
+        request.form["vehicle_name"],
+    )
+    return redirect(url_for("garage"))

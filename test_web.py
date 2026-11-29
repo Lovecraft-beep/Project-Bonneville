@@ -365,5 +365,56 @@ class WebAdapterTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(web.campaign_app.campaign, before)
 
+    def test_vehicle_designer_build_queues_persists_and_redirects(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+        engine = builder["engines"][0]
+        gearbox = web.campaign_app.available_gearboxes_for_engine(
+            engine["name"]
+        )[0]
+        brakes = builder["brakes"][0]
+
+        quote = web.campaign_app.vehicle_build_quote(
+            chassis["chassis_id"],
+            engine["name"],
+            gearbox["name"],
+            brakes["name"],
+        )
+
+        cash_before = web.campaign_app.campaign.team.cash
+
+        response = self.client.post(
+            "/garage/design/build",
+            data={
+                "chassis_id": chassis["chassis_id"],
+                "engine_name": engine["name"],
+                "gearbox_name": gearbox["name"],
+                "brakes_name": brakes["name"],
+                "vehicle_name": quote["vehicle_name"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, "/garage")
+        self.assertEqual(
+            web.campaign_app.campaign.team.cash,
+            cash_before - quote["total_cost_gbp"],
+        )
+        self.assertEqual(
+            len(web.campaign_app.campaign.vehicle_construction),
+            1,
+        )
+        self.assertEqual(
+            web.campaign_app.campaign.vehicle_construction[0].vehicle.vehicle_name,
+            quote["vehicle_name"],
+        )
+
+        restored = CampaignApplication(web.campaign_app.save_path)
+        self.assertEqual(len(restored.campaign.vehicle_construction), 1)
+        self.assertEqual(
+            restored.campaign.vehicle_construction[0].vehicle.vehicle_name,
+            quote["vehicle_name"],
+        )
+
 if __name__ == "__main__":
     unittest.main()

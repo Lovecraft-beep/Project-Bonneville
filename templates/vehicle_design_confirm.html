@@ -109,9 +109,15 @@
 </section>
 
 <div class="actions">
-    <span class="button button-secondary">
-        Start Construction
-    </span>
+    <form method="post" action="{{ url_for('build_designed_vehicle') }}">
+    <input type="hidden" name="chassis_id" value="{{ quote.chassis_id }}">
+    <input type="hidden" name="engine_name" value="{{ quote.engine_name }}">
+    <input type="hidden" name="gearbox_name" value="{{ quote.gearbox_name }}">
+    <input type="hidden" name="brakes_name" value="{{ quote.brakes_name }}">
+    <input type="hidden" name="vehicle_name" value="{{ quote.vehicle_name }}">
+
+    <button type="submit">Start Construction</button>
+</form>
 
     <a class="button button-secondary" href="{{ url_for('garage') }}">
         Cancel Design
