@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+
+{% block title %}{{ vehicle.vehicle_name }} | Project Bonneville{% endblock %}
+
+{% block content %}
+<h1>{{ vehicle.vehicle_name }}</h1>
+
+<div class="dashboard-grid">
+    <section class="card">
+        <h2>Vehicle Status</h2>
+
+        <p class="metric">
+            Condition: <strong>{{ vehicle.condition }}</strong>
+        </p>
+        <p class="metric">
+            Wear: <strong>{{ "{:.1f}".format(vehicle.wear) }}%</strong>
+        </p>
+        <p class="metric">
+            Damage: <strong>{{ "{:.1f}".format(vehicle.damage) }}%</strong>
+        </p>
+
+        {% if vehicle.unavailable_reason %}
+        <p class="vehicle-warning">
+            {{ vehicle.unavailable_reason }}
+        </p>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        <h2>Powertrain</h2>
+
+        <p class="metric">
+            Engine:
+            <strong>
+                {{ vehicle.engine_name }}
+                / {{ "{:,.0f}".format(vehicle.engine_power_hp) }} hp
+            </strong>
+        </p>
+        <p class="metric">
+            Gearbox: <strong>{{ vehicle.gearbox_name }}</strong>
+        </p>
+        <p class="metric">
+            Brakes: <strong>{{ vehicle.brakes_name }}</strong>
+        </p>
+    </section>
+
+    <section class="card">
+        <h2>Specification</h2>
+
+        <p class="metric">
+            Mass: <strong>{{ "{:,.0f}".format(vehicle.mass_kg) }} kg</strong>
+        </p>
+        <p class="metric">
+            Drag coefficient:
+            <strong>{{ "{:.3f}".format(vehicle.drag_coefficient) }}</strong>
+        </p>
+        <p class="metric">
+            Frontal area:
+            <strong>{{ "{:.2f}".format(vehicle.frontal_area_m2) }} m²</strong>
+        </p>
+        <p class="metric">
+            Tyre grip:
+            <strong>{{ "{:.2f}".format(vehicle.tyre_grip_factor) }}</strong>
+        </p>
+    </section>
+</div>
+
+<section class="card garage-section">
+    <h2>Test Session</h2>
+
+    <p class="metric">
+        Tests used:
+        <strong>{{ vehicle.tests_this_session }}</strong>
+    </p>
+    <p class="metric">
+        Tests remaining:
+        <strong>{{ vehicle.tests_remaining }}</strong>
+    </p>
+</section>
+
+<section class="card garage-section">
+    <h2>Available Test Venues</h2>
+
+    {% if vehicle.unavailable_reason %}
+        <p>
+            This vehicle cannot currently begin a test run.
+        </p>
+    {% elif vehicle.tests_remaining <= 0 %}
+        <p>
+            This turn's test session is complete. End the turn to begin another.
+        </p>
+    {% else %}
+        {% for venue in vehicle.venues %}
+        <article class="garage-vehicle">
+            <h3>{{ venue.name }}</h3>
+
+            <p class="technology-meta">
+                {{ venue.length_miles }} mi
+                /
+                Friction {{ "{:.2f}".format(venue.friction_factor) }}
+                /
+                Estimated £{{ "{:,.0f}".format(venue.estimated_cost_gbp) }}
+            </p>
+
+            <span class="button button-secondary">
+                Prepare Test Run
+            </span>
+        </article>
+        {% endfor %}
+    {% endif %}
+</section>
+
+<div class="actions">
+    <a class="button button-secondary" href="{{ url_for('garage') }}">
+        Back to Garage
+    </a>
+</div>
+{% endblock %}

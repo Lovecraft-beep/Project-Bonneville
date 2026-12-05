@@ -416,5 +416,41 @@ class WebAdapterTests(unittest.TestCase):
             quote["vehicle_name"],
         )
 
+    def test_garage_vehicle_page_renders_vehicle_and_venues(self):
+        builder = web.campaign_app.vehicle_builder_summary()
+        chassis = builder["chassis"][0]
+        engine = builder["engines"][0]
+        gearbox = web.campaign_app.available_gearboxes_for_engine(
+            engine["name"]
+        )[0]
+        brakes = builder["brakes"][0]
+
+        web.campaign_app.build_vehicle(
+            chassis["chassis_id"],
+            engine["name"],
+            gearbox["name"],
+            brakes["name"],
+            "Test Special",
+        )
+        web.campaign_app.advance_turn()
+
+        response = self.client.get(
+            "/garage/vehicle",
+            query_string={"name": "Test Special"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Test Special", response.data)
+        self.assertIn(b"Available Test Venues", response.data)
+        self.assertIn(b"Prepare Test Run", response.data)
+
+    def test_garage_vehicle_page_rejects_unknown_vehicle(self):
+        response = self.client.get(
+            "/garage/vehicle",
+            query_string={"name": "Not A Car"},
+        )
+
+        self.assertEqual(response.status_code, 404)
+
 if __name__ == "__main__":
     unittest.main()

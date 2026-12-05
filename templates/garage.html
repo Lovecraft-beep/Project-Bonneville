@@ -86,6 +86,12 @@
                 {{ vehicle.unavailable_reason }}
             </p>
             {% endif %}
+            <a
+                class="button"
+                href="{{ url_for('garage_vehicle', name=vehicle.vehicle_name) }}"
+            >
+                Open Vehicle
+            </a>
         </article>
         {% endfor %}
     {% elif garage.under_construction %}

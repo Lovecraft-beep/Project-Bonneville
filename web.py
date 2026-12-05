@@ -209,3 +209,17 @@ def build_designed_vehicle():
         request.form["vehicle_name"],
     )
     return redirect(url_for("garage"))
+
+@app.get("/garage/vehicle")
+def garage_vehicle():
+    vehicle_name = request.args["name"]
+
+    try:
+        vehicle = campaign_app.vehicle_test_summary(vehicle_name)
+    except ValueError:
+        return "Unknown or inactive vehicle", 404
+
+    return render_template(
+        "garage_vehicle.html",
+        vehicle=vehicle,
+    )
