@@ -4,6 +4,7 @@ from math import isfinite
 from pathlib import Path
 
 import management
+import tracks
 from brakes import available_brakes
 from chassis import available_chassis
 from engines import AVAILABLE_ENGINES, available_engines
@@ -121,6 +122,50 @@ class CampaignApplication:
                 for project in self.campaign.vehicle_construction
             ],
             "vehicles": vehicles,
+        }
+
+    def vehicle_test_summary(self, vehicle_name):
+        """Return vehicle and ordinary test-session details without changing state."""
+        campaign = self.campaign
+        entry = next(
+            (item for item in campaign.garage.vehicles
+             if item.vehicle_name == vehicle_name),
+            None,
+        )
+        if entry is None:
+            raise ValueError(f"unknown or inactive vehicle: {vehicle_name}")
+
+        vehicle = build_vehicle_from_garage_entry(entry)
+        return {
+            "vehicle_name": vehicle.name,
+            "condition": entry.condition,
+            "wear": entry.wear,
+            "damage": entry.damage,
+            "engine_name": vehicle.engine.name,
+            "engine_power_hp": vehicle.engine.power_hp,
+            "gearbox_name": vehicle.gearbox.name,
+            "brakes_name": vehicle.brakes.name,
+            "mass_kg": vehicle.mass,
+            "drag_coefficient": vehicle.cd,
+            "frontal_area_m2": vehicle.area,
+            "tyre_grip_factor": vehicle.tyre_grip_factor,
+            "unavailable_reason": management.vehicle_unavailable_reason(entry),
+            "tests_this_session": campaign.tests_this_session,
+            "tests_remaining": management.session_runs_remaining(campaign),
+            "venues": [
+                {
+                    "track_id": track_id,
+                    "name": track.name,
+                    "length_miles": track.length_miles,
+                    "friction_factor": track.friction_factor,
+                    "estimated_cost_gbp": management.calculate_session_run_cost(
+                        campaign, track
+                    ),
+                }
+                for track_id, track in tracks.available_tracks(
+                    campaign.current_year
+                ).items()
+            ],
         }
 
     def vehicle_builder_summary(self):

@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import management
+import tracks
 from application import CampaignApplication
 from brakes import BRAKE_CATALOG, available_brakes
 from chassis import CHASSIS_CATALOG, available_chassis
@@ -254,6 +255,154 @@ class CampaignApplicationTests(unittest.TestCase):
             self.assertEqual(summary["vehicles"][2]["workshop_turns_total"], 2)
             self.assertEqual(summary["vehicles"][2]["workshop_turns_remaining"], 2)
             json.dumps(summary)
+            self.assertEqual(app.campaign, before)
+
+    def test_vehicle_test_summary_rebuilds_vehicle_and_preserves_campaign(self):
+        with tempfile.TemporaryDirectory() as directory:
+            save_path = Path(directory) / "campaign.json"
+            app = CampaignApplication(save_path)
+            entry = management.GarageVehicle(
+                "Test Car",
+                "improvised_chassis",
+                PIONEER_SINGLE_CYLINDER.name,
+                "2-Speed Transmission",
+                "Wooden block brakes",
+                engine_tune_stage=1,
+                tyre_grip_factor=0.8,
+                wear=20,
+                damage=10,
+                aerodynamics_technology=("wind_deflector",),
+            )
+            app.campaign.garage.vehicles.append(entry)
+            app.campaign.tests_this_session = 2
+            app.campaign.record_runs_this_session = 1
+            app.campaign.venues_paid_this_session = ["Public Roads"]
+            app.campaign.record_attempt = management.CampaignRecordAttempt(
+                "team_record", "Test Car", "Public Roads", 1924, 2
+            )
+            vehicle = build_vehicle_from_garage_entry(entry)
+            before = deepcopy(app.campaign)
+
+            with patch.object(app, "save") as save:
+                summary = app.vehicle_test_summary("Test Car")
+
+            self.assertEqual(
+                {key: summary[key] for key in (
+                    "vehicle_name", "condition", "wear", "damage", "engine_name",
+                    "engine_power_hp", "gearbox_name", "brakes_name", "mass_kg",
+                    "drag_coefficient", "frontal_area_m2", "tyre_grip_factor",
+                    "unavailable_reason",
+                )},
+                {
+                    "vehicle_name": vehicle.name,
+                    "condition": entry.condition,
+                    "wear": entry.wear,
+                    "damage": entry.damage,
+                    "engine_name": vehicle.engine.name,
+                    "engine_power_hp": vehicle.engine.power_hp,
+                    "gearbox_name": vehicle.gearbox.name,
+                    "brakes_name": vehicle.brakes.name,
+                    "mass_kg": vehicle.mass,
+                    "drag_coefficient": vehicle.cd,
+                    "frontal_area_m2": vehicle.area,
+                    "tyre_grip_factor": vehicle.tyre_grip_factor,
+                    "unavailable_reason": management.vehicle_unavailable_reason(entry),
+                },
+            )
+            self.assertEqual(summary["tests_this_session"], app.campaign.tests_this_session)
+            self.assertEqual(
+                summary["tests_remaining"], management.session_runs_remaining(app.campaign)
+            )
+            self.assertEqual(
+                summary["venues"],
+                [
+                    {
+                        "track_id": track_id,
+                        "name": track.name,
+                        "length_miles": track.length_miles,
+                        "friction_factor": track.friction_factor,
+                        "estimated_cost_gbp": management.calculate_session_run_cost(
+                            app.campaign, track
+                        ),
+                    }
+                    for track_id, track in tracks.available_tracks(
+                        app.campaign.current_year
+                    ).items()
+                ],
+            )
+            self.assertEqual(
+                next(venue["estimated_cost_gbp"] for venue in summary["venues"]
+                     if venue["name"] == "Public Roads"),
+                0,
+            )
+            json.dumps(summary, allow_nan=False)
+            self.assertEqual(app.campaign, before)
+            save.assert_not_called()
+            self.assertFalse(save_path.exists())
+
+    def test_vehicle_test_summary_uses_track_availability_for_campaign_year(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            app.campaign.garage.vehicles.append(
+                management.GarageVehicle(
+                    "Test Car", "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                    "2-Speed Transmission", "Wooden block brakes",
+                )
+            )
+            fresh = app.vehicle_test_summary("Test Car")
+            self.assertIsNone(fresh["unavailable_reason"])
+            self.assertEqual(fresh["tests_this_session"], 0)
+            self.assertEqual(
+                fresh["tests_remaining"], management.session_runs_remaining(app.campaign)
+            )
+            json.dumps(fresh, allow_nan=False)
+            for year in (1895, 1907, 1935, 1970):
+                with self.subTest(year=year):
+                    app.campaign.current_year = year
+                    venues = app.vehicle_test_summary("Test Car")["venues"]
+                    self.assertEqual(
+                        {venue["track_id"] for venue in venues},
+                        set(tracks.available_tracks(year)),
+                    )
+
+    def test_vehicle_test_summary_reports_unavailability(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            for name, damage, action, remaining in (
+                ("Heavy", 60, "", 0),
+                ("Destroyed", 100, "", 0),
+                ("In workshop", 60, "Major repair", 2),
+            ):
+                entry = management.GarageVehicle(
+                    name, "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                    "2-Speed Transmission", "Wooden block brakes",
+                    damage=damage, workshop_action=action,
+                    workshop_turns_total=remaining,
+                    workshop_turns_remaining=remaining,
+                )
+                app.campaign.garage.vehicles.append(entry)
+                with self.subTest(name=name):
+                    reason = app.vehicle_test_summary(name)["unavailable_reason"]
+                    self.assertTrue(reason)
+                    self.assertEqual(reason, management.vehicle_unavailable_reason(entry))
+
+    def test_vehicle_test_summary_rejects_non_active_vehicles(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+            museum = management.GarageVehicle(
+                "Museum car", "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+                "2-Speed Transmission", "Wooden block brakes",
+            )
+            pending = deepcopy(museum)
+            pending.vehicle_name = "Pending car"
+            app.campaign.garage.museum.append(museum)
+            app.campaign.vehicle_construction.append(
+                management.VehicleConstruction(pending, 4, 4, 2)
+            )
+            before = deepcopy(app.campaign)
+            for name in ("Unknown", "Museum car", "Pending car"):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    app.vehicle_test_summary(name)
             self.assertEqual(app.campaign, before)
 
     def test_fresh_vehicle_builder_summary_is_json_serialisable(self):
@@ -837,11 +986,17 @@ from pathlib import Path
 
 from application import CampaignApplication
 from engines import PIONEER_SINGLE_CYLINDER
+from management import GarageVehicle
 
 with tempfile.TemporaryDirectory() as directory:
     app = CampaignApplication(Path(directory) / "campaign.json")
     app.summary()
     app.garage_summary()
+    app.campaign.garage.vehicles.append(GarageVehicle(
+        "Test Car", "improvised_chassis", PIONEER_SINGLE_CYLINDER.name,
+        "2-Speed Transmission", "Wooden block brakes",
+    ))
+    app.vehicle_test_summary("Test Car")
     app.vehicle_builder_summary()
     app.available_gearboxes_for_engine(PIONEER_SINGLE_CYLINDER.name)
     app.vehicle_build_quote(
