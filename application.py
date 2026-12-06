@@ -6,6 +6,7 @@ from pathlib import Path
 import management
 import tracks
 from brakes import available_brakes
+from campaign_runs import execute_campaign_test
 from chassis import available_chassis
 from engines import AVAILABLE_ENGINES, available_engines
 from gearbox import available_transmissions
@@ -166,6 +167,68 @@ class CampaignApplication:
                     campaign.current_year
                 ).items()
             ],
+        }
+
+    def run_test(self, vehicle_name, track_id):
+        """Run one ordinary campaign test, persist it, and return a snapshot."""
+        campaign = self.campaign
+        entry = next(
+            (item for item in campaign.garage.vehicles
+             if item.vehicle_name == vehicle_name),
+            None,
+        )
+        if entry is None:
+            raise ValueError(f"unknown or inactive vehicle: {vehicle_name}")
+        track = tracks.available_tracks(campaign.current_year).get(track_id)
+        if track is None:
+            raise ValueError(f"unknown or unavailable track: {track_id}")
+
+        execution = execute_campaign_test(
+            self.campaign,
+            entry,
+            track,
+        )
+        self.save()
+
+        result = execution.simulation_result
+        outcome = execution.outcome
+        report = execution.report
+        return {
+            "vehicle_name": entry.vehicle_name,
+            "track_name": track.name,
+            "charged_cost_gbp": execution.charged_cost_gbp,
+            "run": {
+                "status": report.run_status,
+                "completed": report.completed,
+                "measured_mile_speed_mph": result.measured_mile_speed_mph,
+                "peak_speed_mph": result.peak_speed_mph,
+                "total_time_seconds": result.total_time_seconds,
+                "average_acceleration_g": result.average_acceleration_g,
+                "average_deceleration_g": result.average_deceleration_g,
+            },
+            "outcome": {
+                "failed": outcome.failed,
+                "repaired": outcome.repaired,
+                "failure_probability": outcome.failure_probability,
+                "failure_name": (
+                    outcome.failure_type.name if outcome.failure_type else None
+                ),
+            },
+            "condition": {
+                "condition": entry.condition,
+                "wear": entry.wear,
+                "damage": entry.damage,
+                "garage_return_required": execution.garage_return_required,
+            },
+            "debrief": {
+                "problem": report.diagnosis.problem,
+                "evidence": report.diagnosis.evidence,
+                "research_branch": report.research_branch,
+                "recommendations": list(report.recommendations),
+                "comparison": report.comparison,
+                "target_assessment": report.target_assessment,
+            },
+            "run_note": execution.run_note,
         }
 
     def vehicle_builder_summary(self):

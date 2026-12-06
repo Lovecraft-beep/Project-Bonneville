@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -13,7 +14,9 @@ import management
 import tracks
 from application import CampaignApplication
 from brakes import BRAKE_CATALOG, available_brakes
+from campaign_runs import CampaignTestExecution
 from chassis import CHASSIS_CATALOG, available_chassis
+from diagnostics import EngineeringReport, RunDiagnosis
 from engines import AVAILABLE_ENGINES, PIONEER_SINGLE_CYLINDER, available_engines
 from gearbox import TRANSMISSION_CATALOG, available_transmissions
 from management import CampaignState, load_campaign, save_campaign
@@ -1093,6 +1096,250 @@ assert "flask" not in sys.modules
                 restored.campaign.engineering_projects[0].technology_id,
                 available["technology_id"],
             )
+
+class CampaignApplicationRunTestTests(unittest.TestCase):
+    """Application-boundary tests for run_test; the simulation is mocked."""
+
+    def make_app(self, directory):
+        save_path = Path(directory) / "campaign.json"
+        app = CampaignApplication(save_path)
+        entry = management.GarageVehicle(
+            "Test Car",
+            "improvised_chassis",
+            PIONEER_SINGLE_CYLINDER.name,
+            "2-Speed Transmission",
+            "Wooden block brakes",
+        )
+        app.campaign.garage.vehicles.append(entry)
+        return app, entry, save_path
+
+    def make_execution(self, entry, track, failed=False):
+        diagnosis = RunDiagnosis(
+            "Peak speed is traction limited.",
+            "Telemetry shows sustained wheelspin.",
+            "tyres",
+            "tyre",
+        )
+        report = EngineeringReport(
+            vehicle_name=entry.vehicle_name,
+            track_name=track.name,
+            diagnosis=diagnosis,
+            recommendations=(
+                "Research tyre technology.",
+                "Review tyre grip when selecting a chassis.",
+                "Use a higher-grip venue for the next test.",
+            ),
+            research_branch="tyre",
+            run_status="ABORTED" if failed else "COMPLETED",
+            completed=not failed,
+            measured_mile_speed_mph=101.5,
+            comparison="No comparable completed run at this venue yet.",
+            target_assessment="All historical campaign targets have been completed.",
+        )
+        result = SimpleNamespace(
+            measured_mile_speed_mph=101.5,
+            peak_speed_mph=118.2,
+            total_time_seconds=240.5,
+            average_acceleration_g=0.12,
+            average_deceleration_g=0.31,
+            telemetry=[SimpleNamespace(speed_mph=50.0)],
+        )
+        outcome = SimpleNamespace(
+            failed=failed,
+            repaired=False,
+            failure_probability=0.4 if failed else 0.07,
+            failure_type=SimpleNamespace(name="Gear failure") if failed else None,
+        )
+        return CampaignTestExecution(
+            vehicle=SimpleNamespace(name=entry.vehicle_name),
+            track=track,
+            simulation_result=result,
+            outcome=outcome,
+            report=report,
+            charged_cost_gbp=200.0,
+            condition_note="Condition: Pristine / wear 0.3% / damage 0.0%",
+            run_note=(
+                "ABORTED: Gear failure. Failure probability 40.0%."
+                if failed
+                else "Completed. Measured mile 101.5 mph; peak 118.2 mph."
+            ),
+            garage_return_required=failed,
+        )
+
+    def test_run_test_resolves_vehicle_and_track_and_returns_exact_shape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app, entry, _ = self.make_app(directory)
+            track = tracks.available_tracks(app.campaign.current_year)["7"]
+            execution = self.make_execution(entry, track)
+            with patch(
+                "application.execute_campaign_test", return_value=execution
+            ) as execute:
+                result = app.run_test("Test Car", "7")
+
+            execute.assert_called_once()
+            self.assertIs(execute.call_args.args[0], app.campaign)
+            self.assertIs(execute.call_args.args[1], entry)
+            self.assertIs(execute.call_args.args[2], track)
+            self.assertEqual(
+                result,
+                {
+                    "vehicle_name": "Test Car",
+                    "track_name": track.name,
+                    "charged_cost_gbp": 200.0,
+                    "run": {
+                        "status": "COMPLETED",
+                        "completed": True,
+                        "measured_mile_speed_mph": 101.5,
+                        "peak_speed_mph": 118.2,
+                        "total_time_seconds": 240.5,
+                        "average_acceleration_g": 0.12,
+                        "average_deceleration_g": 0.31,
+                    },
+                    "outcome": {
+                        "failed": False,
+                        "repaired": False,
+                        "failure_probability": 0.07,
+                        "failure_name": None,
+                    },
+                    "condition": {
+                        "condition": entry.condition,
+                        "wear": entry.wear,
+                        "damage": entry.damage,
+                        "garage_return_required": False,
+                    },
+                    "debrief": {
+                        "problem": "Peak speed is traction limited.",
+                        "evidence": "Telemetry shows sustained wheelspin.",
+                        "research_branch": "tyre",
+                        "recommendations": [
+                            "Research tyre technology.",
+                            "Review tyre grip when selecting a chassis.",
+                            "Use a higher-grip venue for the next test.",
+                        ],
+                        "comparison": "No comparable completed run at this venue yet.",
+                        "target_assessment": (
+                            "All historical campaign targets have been completed."
+                        ),
+                    },
+                    "run_note": (
+                        "Completed. Measured mile 101.5 mph; peak 118.2 mph."
+                    ),
+                },
+            )
+            json.dumps(result)
+
+    def test_run_test_reports_failure_outcome_and_condition_after_the_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app, entry, _ = self.make_app(directory)
+            track = tracks.available_tracks(app.campaign.current_year)["7"]
+
+            def fail_run(campaign, garage_entry, venue):
+                garage_entry.wear = 0.3
+                garage_entry.damage = 12.0
+                return self.make_execution(garage_entry, venue, failed=True)
+
+            with patch("application.execute_campaign_test", side_effect=fail_run):
+                result = app.run_test("Test Car", "7")
+
+            self.assertEqual(
+                result["outcome"],
+                {
+                    "failed": True,
+                    "repaired": False,
+                    "failure_probability": 0.4,
+                    "failure_name": "Gear failure",
+                },
+            )
+            self.assertEqual(
+                result["condition"],
+                {
+                    "condition": "Damaged",
+                    "wear": 0.3,
+                    "damage": 12.0,
+                    "garage_return_required": True,
+                },
+            )
+            self.assertEqual(result["run"]["status"], "ABORTED")
+            self.assertFalse(result["run"]["completed"])
+            json.dumps(result)
+
+    def test_run_test_saves_after_success_and_state_survives_reload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app, entry, save_path = self.make_app(directory)
+            track = tracks.available_tracks(app.campaign.current_year)["7"]
+
+            def mutate_and_succeed(campaign, garage_entry, venue):
+                campaign.tests_this_session += 1
+                campaign.completed_runs += 1
+                campaign.venues_paid_this_session.append(venue.name)
+                garage_entry.wear = 0.3
+                return self.make_execution(garage_entry, venue)
+
+            with patch(
+                "application.execute_campaign_test",
+                side_effect=mutate_and_succeed,
+            ):
+                app.run_test("Test Car", "7")
+
+            self.assertTrue(save_path.exists())
+            restored = CampaignApplication(save_path)
+            self.assertEqual(restored.campaign.tests_this_session, 1)
+            self.assertEqual(restored.campaign.completed_runs, 1)
+            self.assertEqual(
+                restored.campaign.venues_paid_this_session, [track.name]
+            )
+            self.assertEqual(restored.campaign.garage.vehicles[0].wear, 0.3)
+
+    def test_run_test_rejects_unknown_vehicle_without_running_or_saving(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app, _, save_path = self.make_app(directory)
+            before = deepcopy(app.campaign)
+            with patch("application.execute_campaign_test") as execute:
+                with self.assertRaises(ValueError) as raised:
+                    app.run_test("Ghost Car", "7")
+
+            self.assertIn("unknown or inactive vehicle", str(raised.exception))
+            execute.assert_not_called()
+            self.assertFalse(save_path.exists())
+            self.assertEqual(app.campaign, before)
+
+    def test_run_test_rejects_unknown_or_unavailable_track(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app, _, save_path = self.make_app(directory)
+            # Track "1" (Bonneville Salt Flats) is not introduced until 1935.
+            self.assertLess(app.campaign.current_year, 1935)
+            for track_id in ("999", "1"):
+                with self.subTest(track_id=track_id):
+                    before = deepcopy(app.campaign)
+                    with patch("application.execute_campaign_test") as execute:
+                        with self.assertRaises(ValueError) as raised:
+                            app.run_test("Test Car", track_id)
+
+                    self.assertIn(
+                        "unknown or unavailable track", str(raised.exception)
+                    )
+                    execute.assert_not_called()
+                    self.assertFalse(save_path.exists())
+                    self.assertEqual(app.campaign, before)
+
+    def test_run_test_propagates_workflow_rejection_without_saving(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app, entry, save_path = self.make_app(directory)
+            before = deepcopy(app.campaign)
+            with patch(
+                "application.execute_campaign_test",
+                side_effect=ValueError(
+                    "this turn's test session is full; end the turn to start another"
+                ),
+            ) as execute:
+                with self.assertRaises(ValueError) as raised:
+                    app.run_test("Test Car", "7")
+
+            self.assertIn("test session is full", str(raised.exception))
+            execute.assert_called_once()
+            self.assertFalse(save_path.exists())
+            self.assertEqual(app.campaign, before)
+
 
 if __name__ == "__main__":
     unittest.main()
