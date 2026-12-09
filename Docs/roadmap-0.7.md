@@ -207,40 +207,53 @@ Development branch:
 
 ## 0.7d - Browser Gameplay Prototype
 
-**Status: Planned**
+## 0.7d - Browser Gameplay Prototype
+
+**Status: Complete**
 
 Objective: provide enough browser UI to exercise the early campaign loop without attempting a complete replacement for the desktop interface.
 
 ### Initial browser experience
 
-- [ ] Create a Bonneville landing/dashboard page.
-- [ ] Display campaign date, season and turn.
-- [ ] Display team finances and staffing.
-- [ ] Display current world record and rival information.
-- [ ] Display world headlines and reactions.
-- [ ] Display active engineering work.
-- [ ] Provide an End Turn control.
-- [ ] Present completed-project and world-event feedback after advancing.
-- [ ] Ensure URLs and static assets work beneath a configurable path prefix.
+- [x] Create a Bonneville landing/dashboard page.
+- [x] Display campaign date, season and turn.
+- [x] Display team finances and staffing.
+- [x] Display current world record and rival information.
+- [x] Display world headlines and reactions.
+- [x] Display active engineering work.
+- [x] Provide an End Turn control.
+- [x] Present completed-project and world-event feedback after advancing.
+
+### Additional browser gameplay delivered
+
+- [x] Provide browser research and development programme selection.
+- [x] Start and progress engineering research projects.
+- [x] Provide Garage vehicle and construction views.
+- [x] Provide a staged browser vehicle designer.
+- [x] Queue and persist vehicle construction.
+- [x] Provide vehicle detail and test preparation.
+- [x] Execute ordinary campaign test runs through shared game rules.
+- [x] Present browser engineering debriefs after test runs.
 
 ### Architecture
 
-- [ ] Keep presentation logic out of `management.py`.
-- [ ] Keep HTTP-specific behaviour out of the core engine.
-- [ ] Use the application boundary for campaign lifecycle operations.
-- [ ] Ensure the web application can operate beneath `/bonneville/`.
-- [ ] Introduce no dependency on OctoPi-specific infrastructure into the core game.
+- [x] Keep presentation logic out of `management.py`.
+- [x] Keep HTTP-specific behaviour out of the core engine.
+- [x] Use the application boundary for campaign lifecycle operations.
+- [x] Introduce no dependency on OctoPi-specific infrastructure into the core game.
+- [x] Extract ordinary campaign test execution into a shared UI-independent workflow.
 
 ### 0.7d exit criteria
 
-- [ ] The basic management loop is usable in a browser.
-- [ ] Campaign state remains persistent.
-- [ ] Browser and desktop interfaces use the same underlying game rules.
-- [ ] Automated tests cover the browser-facing campaign lifecycle.
-- [ ] Existing headless and application tests remain green.
+- [x] The basic management loop is usable in a browser.
+- [x] Campaign state remains persistent.
+- [x] Browser and desktop interfaces use the same underlying game rules.
+- [x] Automated tests cover the browser-facing campaign lifecycle.
+- [x] Existing headless and application tests remain green.
+
+**Completion baseline:** 273 automated tests passing.
 
 ---
-
 ## 0.7e - OctoPi Deployment
 
 **Status: Planned**
@@ -264,6 +277,8 @@ Intended public cluster path:
 - [ ] Configure restart behaviour and service logging.
 - [ ] Keep persistent campaign data outside disposable application code where appropriate.
 - [ ] Verify application health directly on `octopi03`.
+- [ ] Ensure the web application can operate beneath `/bonneville/`.
+- [ ] Ensure URLs and static assets work beneath the configured `/bonneville/` path prefix.
 
 ### Caddy integration
 
