@@ -63,6 +63,52 @@
         </p>
         {% endif %}
     </section>
+
+        <section class="card">
+        <h2>Nearest Rival</h2>
+
+        {% if campaign.nearest_rival %}
+        <p class="metric">
+            Team:
+            <strong>{{ campaign.nearest_rival.name }}</strong>
+        </p>
+
+        <p class="metric">
+            Best speed:
+            <strong>
+                {{ "{:.1f}".format(campaign.nearest_rival.speed_mph) }} mph
+            </strong>
+        </p>
+
+        {% if campaign.nearest_rival.gap_mph > 0 %}
+        <p class="metric">
+            Gap:
+            <strong>
+                {{ "{:.1f}".format(campaign.nearest_rival.gap_mph) }}
+                mph ahead of us
+            </strong>
+        </p>
+        {% elif campaign.nearest_rival.gap_mph < 0 %}
+        <p class="metric">
+            Gap:
+            <strong>
+                {{ "{:.1f}".format(-campaign.nearest_rival.gap_mph) }}
+                mph behind us
+            </strong>
+        </p>
+        {% else %}
+        <p class="metric">
+            <strong>Level on speed</strong>
+        </p>
+        {% endif %}
+
+        {% else %}
+        <p class="metric">
+            <strong>No rival speeds yet</strong>
+        </p>
+        {% endif %}
+    </section>
+
 </div>
 
 <section class="card world-news">

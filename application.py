@@ -59,6 +59,23 @@ class CampaignApplication:
         else:
             record_speed, record_holder, record_year = record
 
+        competing_rivals = [
+            rival
+            for rival in self.campaign.world.rivals
+            if rival.best_speed_mph > 0
+        ]
+        nearest_rival = (
+            min(
+                competing_rivals,
+                key=lambda rival: abs(
+                    rival.best_speed_mph
+                    - self.campaign.best_measured_mile_speed_mph
+                ),
+            )
+            if competing_rivals
+            else None
+        )
+
         return {
             "campaign_id": self.campaign.campaign_id,
             "turn_number": self.campaign.turn_number,
@@ -79,6 +96,18 @@ class CampaignApplication:
                 "holder": record_holder,
                 "year": record_year,
             },
+            "nearest_rival": (
+                {
+                    "name": nearest_rival.name,
+                    "speed_mph": nearest_rival.best_speed_mph,
+                    "gap_mph": (
+                        nearest_rival.best_speed_mph
+                        - self.campaign.best_measured_mile_speed_mph
+                    ),
+                }
+                if nearest_rival is not None
+                else None
+            ),
             "headlines": list(self.campaign.world.headlines),
             "reactions": list(self.campaign.world.reactions),
         }

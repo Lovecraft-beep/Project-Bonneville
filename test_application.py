@@ -9,6 +9,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import campaign_world
 
 import management
 import tracks
@@ -41,6 +42,7 @@ class CampaignApplicationTests(unittest.TestCase):
             self.assertIsInstance(fresh_app.campaign, CampaignState)
             self.assertEqual(fresh_app.campaign.turn_number, 1)
             self.assertFalse(fresh_path.exists())
+
 
     def test_new_campaign_resets_state_and_removes_existing_save(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -113,6 +115,7 @@ class CampaignApplicationTests(unittest.TestCase):
                     "current_era",
                     "team",
                     "world_record",
+                    "nearest_rival",
                     "headlines",
                     "reactions",
                 },
@@ -1340,6 +1343,49 @@ class CampaignApplicationRunTestTests(unittest.TestCase):
             self.assertFalse(save_path.exists())
             self.assertEqual(app.campaign, before)
 
+    def test_summary_reports_nearest_rival_and_speed_gap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = CampaignApplication(Path(directory) / "campaign.json")
+
+            app.campaign.best_measured_mile_speed_mph = 100.0
+            app.campaign.world.rivals = [
+                campaign_world.RivalState(
+                    "slow",
+                    "Slower Rival",
+                    "Test",
+                    "Test",
+                    1.0,
+                    best_speed_mph=80.0,
+                ),
+                campaign_world.RivalState(
+                    "near",
+                    "Nearest Rival",
+                    "Test",
+                    "Test",
+                    1.0,
+                    best_speed_mph=104.0,
+                ),
+                campaign_world.RivalState(
+                    "fast",
+                    "Faster Rival",
+                    "Test",
+                    "Test",
+                    1.0,
+                    best_speed_mph=130.0,
+                ),
+            ]
+
+            summary = app.summary()
+
+            self.assertEqual(
+                summary["nearest_rival"],
+                {
+                    "name": "Nearest Rival",
+                    "speed_mph": 104.0,
+                    "gap_mph": 4.0,
+                },
+            )
+            json.dumps(summary)
 
 if __name__ == "__main__":
     unittest.main()
