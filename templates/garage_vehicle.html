@@ -102,9 +102,21 @@
                 Estimated £{{ "{:,.0f}".format(venue.estimated_cost_gbp) }}
             </p>
 
-            <span class="button button-secondary">
-                Prepare Test Run
-            </span>
+            <form method="post" action="{{ url_for('run_vehicle_test') }}">
+                <input
+                    type="hidden"
+                    name="vehicle_name"
+                    value="{{ vehicle.vehicle_name }}"
+                >
+                <input
+                    type="hidden"
+                    name="track_id"
+                    value="{{ venue.track_id }}"
+                >
+
+                <button type="submit">Run Test</button>
+            </form>
+
         </article>
         {% endfor %}
     {% endif %}

@@ -6,6 +6,7 @@ import unittest
 from copy import deepcopy
 import web
 from application import CampaignApplication
+from unittest.mock import patch
 
 class WebAdapterTests(unittest.TestCase):
     def setUp(self):
@@ -442,7 +443,7 @@ class WebAdapterTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Test Special", response.data)
         self.assertIn(b"Available Test Venues", response.data)
-        self.assertIn(b"Prepare Test Run", response.data)
+        self.assertIn(b"Run Test", response.data)
 
     def test_garage_vehicle_page_rejects_unknown_vehicle(self):
         response = self.client.get(
@@ -451,6 +452,67 @@ class WebAdapterTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 404)
+
+    def test_vehicle_test_post_renders_engineering_debrief(self):
+        result = {
+            "vehicle_name": "Test Special",
+            "track_name": "Public Roads",
+            "charged_cost_gbp": 200,
+            "run": {
+                "status": "Completed",
+                "completed": True,
+                "measured_mile_speed_mph": 42.5,
+                "peak_speed_mph": 45.0,
+                "total_time_seconds": 120.0,
+                "average_acceleration_g": 0.08,
+                "average_deceleration_g": 0.12,
+            },
+            "outcome": {
+                "failed": False,
+                "repaired": False,
+                "failure_probability": 0.05,
+                "failure_name": None,
+            },
+            "condition": {
+                "condition": "Pristine",
+                "wear": 0.5,
+                "damage": 0.0,
+                "garage_return_required": False,
+            },
+            "debrief": {
+                "problem": "Acceleration limited",
+                "evidence": "Test evidence",
+                "research_branch": "Engine",
+                "recommendations": [
+                    "Review engine development.",
+                    "Retest the vehicle.",
+                ],
+                "comparison": "No comparable run yet.",
+                "target_assessment": "Not yet record ready.",
+            },
+            "run_note": "Completed test run.",
+        }
+
+        with patch.object(
+            web.campaign_app,
+            "run_test",
+            return_value=result,
+        ) as run_test:
+            response = self.client.post(
+                "/garage/vehicle/test",
+                data={
+                    "vehicle_name": "Test Special",
+                    "track_id": "7",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        run_test.assert_called_once_with("Test Special", "7")
+        self.assertIn(b"Engineering Debrief", response.data)
+        self.assertIn(b"Test Special", response.data)
+        self.assertIn(b"Public Roads", response.data)
+        self.assertIn(b"42.5", response.data)
+        self.assertIn(b"Acceleration limited", response.data)
 
 if __name__ == "__main__":
     unittest.main()

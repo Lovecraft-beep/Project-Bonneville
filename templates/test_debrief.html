@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Test Debrief | Project Bonneville{% endblock %}
+
+{% block content %}
+<h1>Engineering Debrief</h1>
+
+<section class="card">
+    <h2>{{ result.vehicle_name }} / {{ result.track_name }}</h2>
+
+    <p>{{ result.run_note }}</p>
+
+    <p class="metric">
+        Venue charge:
+        <strong>£{{ "{:,.0f}".format(result.charged_cost_gbp) }}</strong>
+    </p>
+</section>
+
+<div class="dashboard-grid garage-section">
+    <section class="card">
+        <h2>Performance</h2>
+
+        <p class="metric">
+            Measured mile:
+            <strong>
+                {{ "{:.1f}".format(result.run.measured_mile_speed_mph) }} mph
+            </strong>
+        </p>
+
+        <p class="metric">
+            Peak speed:
+            <strong>{{ "{:.1f}".format(result.run.peak_speed_mph) }} mph</strong>
+        </p>
+
+        <p class="metric">
+            Total time:
+            <strong>{{ "{:.1f}".format(result.run.total_time_seconds) }} s</strong>
+        </p>
+
+        <p class="metric">
+            Average acceleration:
+            <strong>{{ "{:.3f}".format(result.run.average_acceleration_g) }} g</strong>
+        </p>
+
+        <p class="metric">
+            Average deceleration:
+            <strong>{{ "{:.3f}".format(result.run.average_deceleration_g) }} g</strong>
+        </p>
+    </section>
+
+    <section class="card">
+        <h2>Vehicle Condition</h2>
+
+        <p class="metric">
+            Condition: <strong>{{ result.condition.condition }}</strong>
+        </p>
+
+        <p class="metric">
+            Wear: <strong>{{ "{:.1f}".format(result.condition.wear) }}%</strong>
+        </p>
+
+        <p class="metric">
+            Damage: <strong>{{ "{:.1f}".format(result.condition.damage) }}%</strong>
+        </p>
+
+        {% if result.outcome.failed %}
+        <p class="vehicle-warning">
+            {{ result.outcome.failure_name }}
+            /
+            failure probability
+            {{ "{:.1%}".format(result.outcome.failure_probability) }}
+        </p>
+        {% endif %}
+    </section>
+</div>
+
+<section class="card garage-section">
+    <h2>Engineering Analysis</h2>
+
+    <h3>{{ result.debrief.problem }}</h3>
+    <p>{{ result.debrief.evidence }}</p>
+
+    <h3>Recommendations</h3>
+
+    {% for recommendation in result.debrief.recommendations %}
+    <p>{{ recommendation }}</p>
+    {% endfor %}
+
+    <p class="technology-meta">
+        {{ result.debrief.comparison }}
+    </p>
+
+    <p class="technology-meta">
+        {{ result.debrief.target_assessment }}
+    </p>
+</section>
+
+<div class="actions">
+    {% if result.condition.garage_return_required %}
+    <a class="button" href="{{ url_for('garage') }}">
+        Return to Garage
+    </a>
+    {% else %}
+    <a
+        class="button"
+        href="{{ url_for('garage_vehicle', name=result.vehicle_name) }}"
+    >
+        Back to Vehicle
+    </a>
+    {% endif %}
+
+    <a class="button button-secondary" href="{{ url_for('dashboard') }}">
+        Dashboard
+    </a>
+</div>
+{% endblock %}

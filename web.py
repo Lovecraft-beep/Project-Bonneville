@@ -223,3 +223,15 @@ def garage_vehicle():
         "garage_vehicle.html",
         vehicle=vehicle,
     )
+
+@app.post("/garage/vehicle/test")
+def run_vehicle_test():
+    result = campaign_app.run_test(
+        request.form["vehicle_name"],
+        request.form["track_id"],
+    )
+
+    return render_template(
+        "test_debrief.html",
+        result=result,
+    )
