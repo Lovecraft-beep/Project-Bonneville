@@ -21,7 +21,9 @@ from diagnostics import EngineeringReport, RunDiagnosis
 from engines import AVAILABLE_ENGINES, PIONEER_SINGLE_CYLINDER, available_engines
 from gearbox import TRANSMISSION_CATALOG, available_transmissions
 from management import CampaignState, load_campaign, save_campaign
+from reliability import GEAR_FAILURE, RunOutcome
 from research import aerodynamics_effects
+from simulation import SimulationResult, TelemetrySample
 from vehicle_designer import build_vehicle_from_garage_entry
 
 
@@ -42,7 +44,6 @@ class CampaignApplicationTests(unittest.TestCase):
             self.assertIsInstance(fresh_app.campaign, CampaignState)
             self.assertEqual(fresh_app.campaign.turn_number, 1)
             self.assertFalse(fresh_path.exists())
-
 
     def test_new_campaign_resets_state_and_removes_existing_save(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -287,6 +288,8 @@ class CampaignApplicationTests(unittest.TestCase):
                 "team_record", "Test Car", "Public Roads", 1924, 2
             )
             vehicle = build_vehicle_from_garage_entry(entry)
+            if vehicle.brakes is None:
+                self.fail("rebuilt vehicle should have brakes")
             before = deepcopy(app.campaign)
 
             with patch.object(app, "save") as save:
@@ -1139,22 +1142,44 @@ class CampaignApplicationRunTestTests(unittest.TestCase):
             comparison="No comparable completed run at this venue yet.",
             target_assessment="All historical campaign targets have been completed.",
         )
-        result = SimpleNamespace(
+        result = SimulationResult(
+            track_miles=track.length_miles,
+            measured_mile_time_seconds=35.5,
             measured_mile_speed_mph=101.5,
             peak_speed_mph=118.2,
             total_time_seconds=240.5,
+            total_distance_miles=track.length_miles,
             average_acceleration_g=0.12,
             average_deceleration_g=0.31,
-            telemetry=[SimpleNamespace(speed_mph=50.0)],
+            full_throttle_seconds=180.0,
+            gear_change_count=1,
+            wheelspin_event_count=1,
+            maximum_brake_temperature_c=250.0,
+            completed=not failed,
+            telemetry=[
+                TelemetrySample(
+                    time_seconds=10.0,
+                    distance_miles=1.0,
+                    speed_mph=50.0,
+                    engine_rpm=2000,
+                    acceleration_g=0.12,
+                    wheelspin=True,
+                    gear=1,
+                    shifting=False,
+                    brake_temperature_c=100.0,
+                    brake_fade=False,
+                    phase="acceleration",
+                )
+            ],
         )
-        outcome = SimpleNamespace(
+        outcome = RunOutcome(
             failed=failed,
             repaired=False,
             failure_probability=0.4 if failed else 0.07,
-            failure_type=SimpleNamespace(name="Gear failure") if failed else None,
+            failure_type=GEAR_FAILURE if failed else None,
         )
         return CampaignTestExecution(
-            vehicle=SimpleNamespace(name=entry.vehicle_name),
+            vehicle=build_vehicle_from_garage_entry(entry),
             track=track,
             simulation_result=result,
             outcome=outcome,

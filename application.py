@@ -117,6 +117,8 @@ class CampaignApplication:
         vehicles = []
         for entry in self.campaign.garage.vehicles:
             vehicle = build_vehicle_from_garage_entry(entry)
+            if vehicle.brakes is None:
+                raise ValueError("garage vehicle must have a brake system")
             vehicles.append(
                 {
                     "vehicle_name": vehicle.name,
@@ -166,6 +168,8 @@ class CampaignApplication:
             raise ValueError(f"unknown or inactive vehicle: {vehicle_name}")
 
         vehicle = build_vehicle_from_garage_entry(entry)
+        if vehicle.brakes is None:
+            raise ValueError("garage vehicle must have a brake system")
         return {
             "vehicle_name": vehicle.name,
             "condition": entry.condition,
@@ -392,6 +396,9 @@ class CampaignApplication:
             aerodynamics_technology=tuple(research.aerodynamics_technology),
         )
         vehicle = build_vehicle_from_garage_entry(entry)
+        if vehicle.brakes is None:
+            raise ValueError("garage vehicle must have a brake system")
+
         cost = management.vehicle_replacement_cost(entry)
         complexity = management.vehicle_construction_complexity(entry)
         return {

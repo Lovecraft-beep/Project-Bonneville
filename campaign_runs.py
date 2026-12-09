@@ -28,16 +28,20 @@ from simulation import run_simulation
 from tracks import available_tracks
 from vehicle_designer import build_vehicle_from_garage_entry
 
-
+from diagnostics import EngineeringReport, append_run_log, create_engineering_report
+from reliability import RunOutcome, resolve_run_failure
+from simulation import SimulationResult, run_simulation
+from tracks import Track, available_tracks
+from vehicle import Vehicle
 @dataclass(frozen=True)
 class CampaignTestExecution:
     """The complete outcome of one ordinary campaign test run."""
 
-    vehicle: object
-    track: object
-    simulation_result: object
-    outcome: object
-    report: object
+    vehicle: Vehicle
+    track: Track
+    simulation_result: SimulationResult
+    outcome: RunOutcome
+    report: EngineeringReport
     charged_cost_gbp: float
     condition_note: str
     run_note: str
@@ -118,6 +122,8 @@ def execute_campaign_test(campaign, garage_entry, track, previous_report=None):
         outcome = replace(outcome, repaired=False)
     append_run_log(vehicle, track, result, outcome=outcome)
     if outcome.failed:
+        if outcome.failure_type is None:
+            raise ValueError("failed run must have a failure type")
         complete_failed_run(campaign, cost)
         run_note = (
             f"ABORTED: {outcome.failure_type.name}. "
