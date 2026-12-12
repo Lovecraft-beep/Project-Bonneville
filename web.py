@@ -1,11 +1,25 @@
 """Project Bonneville web adapter."""
 
+import os
+from pathlib import Path
+
 from flask import Flask, redirect, render_template, request, url_for
 
 from application import CampaignApplication
 
+
+def create_campaign_application():
+    """Create the campaign application using an optional deployment data path."""
+    campaign_path = os.environ.get("BONNEVILLE_CAMPAIGN_FILE")
+    return (
+        CampaignApplication(Path(campaign_path))
+        if campaign_path
+        else CampaignApplication()
+    )
+
+
 app = Flask(__name__)
-campaign_app = CampaignApplication()
+campaign_app = create_campaign_application()
 
 @app.get("/health")
 def health():

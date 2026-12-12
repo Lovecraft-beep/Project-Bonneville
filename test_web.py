@@ -1,9 +1,14 @@
 """Tests for the Project Bonneville Flask web adapter."""
 
+import os
 from pathlib import Path
 import tempfile
 import unittest
 from copy import deepcopy
+
+from flask import Flask
+
+from flask import Flask
 import web
 from application import CampaignApplication
 from unittest.mock import patch
@@ -513,6 +518,21 @@ class WebAdapterTests(unittest.TestCase):
         self.assertIn(b"Public Roads", response.data)
         self.assertIn(b"42.5", response.data)
         self.assertIn(b"Acceleration limited", response.data)
+
+    def test_campaign_application_can_use_deployment_data_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            campaign_path = Path(directory) / "campaign.json"
+
+            with patch.dict(
+                os.environ,
+                {"BONNEVILLE_CAMPAIGN_FILE": str(campaign_path)},
+            ):
+                deployment_app = web.create_campaign_application()
+
+            self.assertEqual(deployment_app.save_path, campaign_path)
+
+            deployment_app.save()
+            self.assertTrue(campaign_path.exists())
 
 if __name__ == "__main__":
     unittest.main()
