@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from flask import Flask, redirect, render_template, request, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from application import CampaignApplication
 
@@ -19,6 +20,10 @@ def create_campaign_application():
 
 
 app = Flask(__name__)
+
+if os.environ.get("BONNEVILLE_TRUST_PROXY") == "1":
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_prefix=1)
+
 campaign_app = create_campaign_application()
 
 @app.get("/health")

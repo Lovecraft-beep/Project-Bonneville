@@ -33,6 +33,36 @@ class WebAdapterTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Project Bonneville", response.data)
 
+    def test_proxy_prefix_generates_prefixed_urls(self):
+        from werkzeug.middleware.proxy_fix import ProxyFix
+
+        original_wsgi_app = web.app.wsgi_app
+        web.app.wsgi_app = ProxyFix(original_wsgi_app, x_prefix=1)
+
+        try:
+            response = self.client.get(
+                "/",
+                headers={"X-Forwarded-Prefix": "/bonneville"},
+            )
+
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(b'href="/bonneville/research"', response.data)
+            self.assertIn(b'href="/bonneville/garage"', response.data)
+            self.assertIn(
+                b'href="/bonneville/static/bonneville.css"',
+                response.data,
+            )
+
+            response = self.client.post(
+                "/turn",
+                headers={"X-Forwarded-Prefix": "/bonneville"},
+            )
+
+            self.assertEqual(response.status_code, 302)
+            self.assertEqual(response.location, "/bonneville/")
+        finally:
+            web.app.wsgi_app = original_wsgi_app
+
     def test_health_check(self):
         response = self.client.get("/health")
 
@@ -323,6 +353,7 @@ class WebAdapterTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 400)
+
     def test_vehicle_designer_confirmation_renders_quote(self):
         builder = web.campaign_app.vehicle_builder_summary()
         chassis = builder["chassis"][0]
