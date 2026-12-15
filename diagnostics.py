@@ -1,5 +1,5 @@
 """Diagnostic logging for the currently built test vehicle."""
-
+import os
 import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -21,9 +21,12 @@ from research import (
 )
 from tracks import available_tracks
 
-DIAGNOSTIC_LOG_FILE = Path(__file__).with_name("test_vehicle_diagnostics.log")
-
-
+DIAGNOSTIC_LOG_FILE = Path(
+    os.environ.get(
+        "BONNEVILLE_DIAGNOSTIC_LOG_FILE",
+        str(Path(__file__).with_name("test_vehicle_diagnostics.log")),
+    )
+)
 @dataclass(frozen=True)
 class RunDiagnosis:
     """The most actionable engineering problem found in a test run."""
@@ -334,7 +337,8 @@ def create_engineering_report(
     """Build a read-only debrief from one run and its campaign context."""
     diagnosis = diagnose_run(vehicle, result)
     failed = outcome is not None and outcome.failed
-    if failed:
+
+    if outcome is not None and outcome.failed:
         failure_name = outcome.failure_type.name if outcome.failure_type else "Mechanical failure"
         diagnosis = RunDiagnosis(
             failure_name,

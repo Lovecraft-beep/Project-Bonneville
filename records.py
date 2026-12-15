@@ -1,12 +1,17 @@
 """Persistent historical run records for Project Bonneville."""
 
+import os
 import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 
-RECORDS_FILE = Path(__file__).with_name("historical_records.json")
-
+RECORDS_FILE = Path(
+    os.environ.get(
+        "BONNEVILLE_RECORDS_FILE",
+        str(Path(__file__).with_name("historical_records.json")),
+    )
+)
 
 @dataclass
 class HistoricalRecord:
